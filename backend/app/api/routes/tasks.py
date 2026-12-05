@@ -2,9 +2,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
+from app.schemas.common import TaskStatus
 from app.database import repositories as repo
 from app.database.connection import get_db
+from app.schemas.policy import TaskUpdate
 from app.schemas.task import TaskCreate, TaskListResponse, TaskResponse
+from app.services import task_service
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -42,12 +45,23 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)) -> TaskRespo
 def list_tasks(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    invoice_id: str | None = Query(None, max_length=64),
+    analysis_id: str | None = Query(None, max_length=64),
+    status: TaskStatus | None = None,
     db: Session = Depends(get_db),
 ) -> TaskListResponse:
-    items, total = repo.list_tasks(db, limit, offset)
+    items, total = repo.list_tasks(
+        db, limit, offset, invoice_id=invoice_id, analysis_id=analysis_id,
+        status=status.value if status else None)
     return TaskListResponse(
         items=[TaskResponse.model_validate(t) for t in items],
         total=total,
         limit=limit,
         offset=offset,
     )
+
+
+@router.patch("/{task_id}", response_model=TaskResponse)
+def update_task(task_id: str, payload: TaskUpdate, db: Session = Depends(get_db)) -> TaskResponse:
+    """Change a task's status along the documented transitions. Never touches invoice payment fields."""
+    return TaskResponse.model_validate(task_service.update_task_status(db, task_id, payload))

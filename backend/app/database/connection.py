@@ -32,10 +32,9 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 def init_db(engine: Engine) -> None:
-    # Import so models register on Base.metadata.
-    from app.database import models  # noqa: F401
+    from app.database.migrations import initialise_schema
 
-    Base.metadata.create_all(engine)
+    initialise_schema(engine)
 
 
 def get_db(request: Request) -> Iterator[Session]:

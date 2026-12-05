@@ -45,6 +45,10 @@ class TaskResponse(BaseModel):
     assigned_to: str | None
     due_at: datetime | None
     requires_approval: bool
+    # B5 traceability; null for manually created tasks
+    analysis_id: str | None = None
+    review_id: str | None = None
+    voice_session_id: str | None = None
     created_at: datetime
     updated_at: datetime
 
