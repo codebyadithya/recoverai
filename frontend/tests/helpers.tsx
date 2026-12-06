@@ -23,6 +23,10 @@ export function mockApi(handlers: Record<string, Handler>) {
     if (url.pathname === "/api/health" && !handlers["GET /api/health"]) {
       return json({ status: "ok", service: "recoverai-api", database: "ok", timestamp_utc: "2026-12-05T08:30:00Z" });
     }
+    // Invoice pages also load this invoice's outbound-call history (read-only). Default: none, unless a test handles it.
+    if (method === "GET" && url.pathname === "/api/outbound/calls" && !handlers["GET /api/outbound/calls"]) {
+      return json({ items: [], total: 0, limit: 20, offset: 0 });
+    }
     const h = handlers[`${method} ${url.pathname}`];
     if (!h) throw new TypeError("no handler");
     const out = await h(call);

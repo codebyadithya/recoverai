@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ArrowLeft, AudioLines } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { CallCustomerAction } from "../outbound/CallCustomerAction";
-import { OutboundCallHistory } from "../outbound/OutboundCallHistory";
+import { InvoiceOutboundCalls } from "../outbound/InvoiceOutboundCalls";
 import { VoiceReadinessDialog } from "../voice/VoiceReadinessDialog";
 import { PageContainer } from "../../components/ui/PageContainer";
 import { Badge } from "../../components/ui/Badge";
@@ -130,7 +130,7 @@ function Loaded({ invoice: inv }: { invoice: Invoice }) {
         </Card>
       </div>
 
-      <OutboundCallHistory state={{ kind: "unavailable" }} />
+      <InvoiceOutboundCalls invoiceId={inv.id} />
 
       <InvoiceJourneyCard invoiceId={inv.id} voiceBlocked={voiceBlocked} onStartVoice={() => setVoiceOpen(true)} />
 

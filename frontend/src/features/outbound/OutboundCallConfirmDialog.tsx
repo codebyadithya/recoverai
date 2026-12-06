@@ -17,7 +17,7 @@ export type OutboundReadiness =
 
 export const READINESS_NOT_CONNECTED: OutboundReadiness = {
   state: "unavailable",
-  reason: "Phone dispatch isn't connected to the backend yet, so no call can be placed from here.",
+  reason: "Calling from the browser isn't enabled. Dispatch needs a server-side operator token that the browser never holds, and the backend doesn't report outbound readiness or caller ID yet.",
 };
 
 interface Props {

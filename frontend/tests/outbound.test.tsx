@@ -197,7 +197,9 @@ describe("call history", () => {
 });
 
 describe("invoice detail integration", () => {
-  const setup = (inv = makeInvoice()) => mockApi({ "GET /api/invoices/inv-1": () => json(inv), "GET /api/invoices/inv-1/timeline": () => json({ items: [], total: 0, limit: 50, offset: 0 }) });
+  const none = { items: [], total: 0, limit: 20, offset: 0 };
+  const setup = (inv = makeInvoice(), calls: unknown = none, extra: Parameters<typeof mockApi>[0] = {}) =>
+    mockApi({ "GET /api/invoices/inv-1": () => json(inv), "GET /api/invoices/inv-1/timeline": () => json({ items: [], total: 0, limit: 50, offset: 0 }), "GET /api/outbound/calls": () => json(calls), ...extra });
   it("shows Call Customer next to the unchanged browser voice action and a distinct history card", async () => {
     setup();
     renderAt("/invoices/inv-1");
@@ -211,8 +213,8 @@ describe("invoice detail integration", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Call Customer" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Demo record");
     expect(screen.getByRole("button", { name: "Place Phone Call" })).toBeDisabled();
-    expect(api.calls.some((c) => c.path.includes("/outbound"))).toBe(false);
-    expect(api.calls.every((c) => c.method === "GET")).toBe(true);
+    expect(api.calls.some((c) => c.method !== "GET")).toBe(false);
+    expect(api.calls.filter((c) => c.path.startsWith("/api/outbound")).map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/outbound/calls"]);
   });
   it("is unavailable for a paid invoice while voice rules stay the same", async () => {
     setup(makeInvoice({ payment_status: "PAID", balance_due_paise: 0 }));
@@ -221,6 +223,35 @@ describe("invoice detail integration", () => {
     expect(screen.getByRole("button", { name: "Start AI Voice Session" })).toBeDisabled();
   });
   void apiError;
+
+  const CALL = { outbound_call_id: "oc-1", invoice_id: "inv-1", voice_session_id: "vs-1", state: "ACCEPTED", destination_masked: "+91******3210", answered_confirmed: false, language_code: "kn-IN", failure_code: null, failure_message: null, dispatched_at: "2026-12-05T08:30:00Z", callback_received_at: null, completed_at: null, created_at: "2026-12-05T08:30:00Z", updated_at: "2026-12-05T08:30:01Z" };
+  it("lists this invoice's persisted calls, filtered by invoice_id, masked, with IST time and honest status", async () => {
+    const api = setup(makeInvoice(), { items: [CALL], total: 1, limit: 20, offset: 0 });
+    renderAt("/invoices/inv-1");
+    expect(await screen.findByText("Provider accepted")).toBeInTheDocument();
+    expect(screen.getByText("+91******3210")).toBeInTheDocument();
+    expect(screen.getByText(/05 Dec 2026, 02:00 pm/i)).toBeInTheDocument();
+    expect(screen.getByText("kn-IN")).toBeInTheDocument();
+    expect(screen.queryByText(/answered|connected successfully/i)).toBeNull();
+    expect(api.last("GET /api/outbound/calls")!.url.searchParams.get("invoice_id")).toBe("inv-1");
+  });
+  it("shows an empty state, then an unresolved OUTCOME_UNKNOWN warning on refresh", async () => {
+    let n = 0;
+    setup(makeInvoice(), none, { "GET /api/outbound/calls": () => json(n++ === 0 ? none : { items: [{ ...CALL, state: "OUTCOME_UNKNOWN" }], total: 1, limit: 20, offset: 0 }) });
+    renderAt("/invoices/inv-1");
+    expect(await screen.findByText("No outbound calls yet.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Do not place another call");
+  });
+  it("shows a retryable error when the list can't be loaded", async () => {
+    let fail = true;
+    setup(makeInvoice(), none, { "GET /api/outbound/calls": () => (fail ? apiError(500, "INTERNAL", "boom") : json(none)) });
+    renderAt("/invoices/inv-1");
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    fail = false;
+    await userEvent.click(retry);
+    expect(await screen.findByText("No outbound calls yet.")).toBeInTheDocument();
+  });
 });
 
 describe("security: no dispatch token or provider secret in client source", () => {
