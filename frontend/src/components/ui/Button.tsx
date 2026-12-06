@@ -14,7 +14,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-brand text-white shadow-sm hover:bg-brand-hover",
-  secondary: "bg-brand-soft text-brand hover:bg-[#dde5fa]",
+  secondary: "bg-brand-soft text-brand hover:bg-[#dbe5ff]",
   outline: "border border-line bg-card text-ink shadow-sm hover:bg-page",
   ghost: "text-muted hover:bg-page hover:text-ink",
   danger: "bg-danger text-white hover:bg-[#a83737]",
@@ -32,7 +32,7 @@ export function Button({ variant = "primary", size = "md", loading = false, icon
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex items-center justify-center rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center rounded-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         sizes[size],
         className,

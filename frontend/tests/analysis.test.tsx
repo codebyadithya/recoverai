@@ -306,7 +306,7 @@ describe("analysis landing page", () => {
   it("does not invent past analyses and opens one by reference", async () => {
     backend();
     const { router } = renderAt("/analysis");
-    expect(await screen.findByRole("heading", { level: 1, name: "AI Analysis" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Resolution Center" })).toBeInTheDocument();
     expect(screen.queryByTestId("blocker-label")).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Analysis reference"), "a-1");
     await userEvent.click(screen.getByRole("button", { name: "Open" }));

@@ -36,7 +36,7 @@ export function InvoiceFilters({ applied, onApply, onReset }: Props) {
   return (
     <form
       aria-label="Invoice filters"
-      className="rounded-lg border border-line bg-card p-4"
+      className="rounded-[var(--radius-card)] border border-line bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!rangeInvalid) onApply(draft);

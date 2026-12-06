@@ -2,26 +2,35 @@
 
 @theme {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-ink: #172033;
-  --color-sidebar: #111c31;
-  --color-sidebar-hover: #1a2742;
-  --color-brand: #3659d9;
-  --color-brand-hover: #2c4bbd;
-  --color-brand-soft: #eaeffc;
-  --color-page: #f5f7fb;
+  /* RecoverAI identity: deep navy (#001834 from the brand mark) with teal accent (#019faa). */
+  --color-ink: #0f1b2d;
+  --color-sidebar: #0b1a36;
+  --color-sidebar-hover: #15284b;
+  --color-sidebar-line: #1d3159;
+  --color-brand: #2f5bea;
+  --color-brand-hover: #2549c7;
+  --color-brand-soft: #e9efff;
+  --color-accent: #019faa;
+  --color-accent-soft: #e3f6f6;
+  --color-page: #eef2f8;
   --color-card: #ffffff;
-  --color-line: #e5e9f0;
-  --color-muted: #667085;
-  --color-success: #16845b;
-  --color-success-soft: #e6f4ee;
-  --color-warning: #b7791f;
-  --color-warning-soft: #fbf1de;
-  --color-danger: #c24141;
-  --color-danger-soft: #fbeaea;
-  --color-info: #3b6fc5;
-  --color-info-soft: #e8effa;
-  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
-  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
+  --color-line: #e3e8f1;
+  --color-muted: #5f6b80;
+  --color-success: #13805a;
+  --color-success-soft: #e5f4ed;
+  --color-warning: #b26a00;
+  --color-warning-soft: #fdf1dc;
+  --color-danger: #c23b3b;
+  --color-danger-soft: #fbe9e9;
+  --color-info: #2f5bea;
+  --color-info-soft: #e9efff;
+  /* Chart series (validated: lightness band, CVD separation, contrast >= 3:1 on white). */
+  --color-series-outstanding: #2f5bea;
+  --color-series-collected: #0f9f8f;
+  --color-series-overdue: #d97706;
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgb(15 27 45 / 0.04), 0 2px 8px -2px rgb(15 27 45 / 0.06);
+  --shadow-pop: 0 18px 40px -12px rgb(15 27 45 / 0.25), 0 2px 6px rgb(15 27 45 / 0.06);
 }
 
 @layer base {
@@ -36,7 +45,7 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
   }
-  h1 { font-size: 1.5rem; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+  h1 { font-size: 1.375rem; line-height: 1.3; font-weight: 650; letter-spacing: -0.015em; }
   h2 { font-size: 1rem; line-height: 1.4; font-weight: 600; }
   h3 { font-size: 0.875rem; line-height: 1.4; font-weight: 600; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 4px; }
@@ -58,3 +67,7 @@
 
 /* Long unbroken strings (references, URLs, quotes) must wrap instead of stretching the layout. */
 .wrap-anywhere { overflow-wrap: anywhere; }
+
+/* Sidebar nav stays scrollable on short screens but never shows a scrollbar track. */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

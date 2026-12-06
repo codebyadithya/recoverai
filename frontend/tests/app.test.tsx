@@ -12,13 +12,18 @@ function renderAt(path: string) {
 describe("application shell", () => {
   it("mounts and shows the dashboard", async () => {
     renderAt("/");
-    expect(await screen.findByRole("heading", { level: 1, name: /financial overview/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /receivables command center/i })).toBeInTheDocument();
   });
 
   it.each([
     ["/invoices", "Invoices"],
-    ["/calls", "Voice Operations"],
-    ["/analysis", "AI Analysis"],
+    ["/calls", "Voice & Calls"],
+    ["/analysis", "Resolution Center"],
+    ["/receivables", "Receivables"],
+    ["/integrations", "Integrations"],
+    ["/monitoring", "Overdue Monitoring"],
+    ["/msme", "MSME Samadhaan"],
+    ["/settings", "Settings"],
     ["/tasks", "Resolution Tasks"],
     ["/activity", "Activity History"],
   ])("renders %s", async (path, title) => {
@@ -38,9 +43,9 @@ describe("application shell", () => {
     expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
 
     const { default: userEvent } = await import("@testing-library/user-event");
-    await userEvent.click(within(nav).getByRole("link", { name: "Resolution Tasks" }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Tasks" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Resolution Tasks" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Resolution Tasks" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Tasks" })).toHaveAttribute("aria-current", "page");
   });
 
   it("shows disconnected when the backend is unreachable", async () => {
