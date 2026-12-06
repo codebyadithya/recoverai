@@ -2,6 +2,8 @@ import { Link, useParams } from "react-router-dom";
 import { useState } from "react";
 import { ArrowLeft, AudioLines } from "lucide-react";
 import { Button } from "../../components/ui/Button";
+import { CallCustomerAction } from "../outbound/CallCustomerAction";
+import { InvoiceOutboundCalls } from "../outbound/InvoiceOutboundCalls";
 import { VoiceReadinessDialog } from "../voice/VoiceReadinessDialog";
 import { PageContainer } from "../../components/ui/PageContainer";
 import { Badge } from "../../components/ui/Badge";
@@ -85,8 +87,9 @@ function Loaded({ invoice: inv }: { invoice: Invoice }) {
         <h1>{inv.invoice_number}</h1>
         {inv.is_demo && <Badge variant="info" title="Synthetic demonstration record">DEMO</Badge>}
         <StatusBadge kind="payment" status={inv.payment_status} />
-        <div className="ml-auto">
-          <Button icon={<AudioLines className="size-4" aria-hidden="true" />} disabled={voiceBlocked} onClick={() => setVoiceOpen(true)} title={voiceBlocked ? "Voice sessions are available for invoices with an outstanding balance." : undefined}>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <CallCustomerAction invoice={inv} />
+          <Button variant="outline" icon={<AudioLines className="size-4" aria-hidden="true" />} disabled={voiceBlocked} onClick={() => setVoiceOpen(true)} title={voiceBlocked ? "Voice sessions are available for invoices with an outstanding balance." : undefined}>
             Start AI Voice Session
           </Button>
         </div>
@@ -126,6 +129,8 @@ function Loaded({ invoice: inv }: { invoice: Invoice }) {
           {inv.blocker_type && BLOCKER_NOTE[inv.blocker_type] && <p className="mt-4 rounded-md border border-line bg-page/60 px-3 py-2 text-xs text-muted">{BLOCKER_NOTE[inv.blocker_type]}</p>}
         </Card>
       </div>
+
+      <InvoiceOutboundCalls invoiceId={inv.id} />
 
       <InvoiceJourneyCard invoiceId={inv.id} voiceBlocked={voiceBlocked} onStartVoice={() => setVoiceOpen(true)} />
 
