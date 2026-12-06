@@ -6,6 +6,7 @@
 * compute_human_review: mandatory backend rules the model cannot override.
 """
 import re
+import unicodedata
 from datetime import date, timedelta
 
 from app.core.exceptions import AppError
@@ -25,8 +26,10 @@ class AnalysisValidationError(AppError):
 
 
 def _norm(text: str) -> str:
-    """Whitespace-only normalisation; case and punctuation must match exactly."""
-    return " ".join(text.split())
+    """Canonical Unicode (NFC) + whitespace normalisation only. Kannada/Hindi text has several canonically
+    equivalent encodings (e.g. nukta and vowel-sign sequences), so a faithful quote must not fail on that;
+    case, punctuation and spelling must still match exactly (no paraphrase, translation or correction)."""
+    return " ".join(unicodedata.normalize("NFC", text).split())
 
 
 def validate_analysis_evidence(result: ModelAnalysisResult, entries: list[dict]) -> None:
@@ -73,12 +76,29 @@ def check_consistency(result: ModelAnalysisResult, session_end_date: date) -> No
         )
 
 
+AGENT_SPEAKER = "agent"  # the SDK's Speaker type is exactly 'agent' | 'user' (@heykoalaai/client)
+
+
+def _participant_evidence(result: ModelAnalysisResult) -> bool:
+    return any(ev.speaker != AGENT_SPEAKER for ev in result.evidence)
+
+
 def downgrade_if_unsupported(result: ModelAnalysisResult) -> tuple[ModelAnalysisResult, list[str]]:
-    """A specific blocker with NO evidence is not trusted: becomes UNDETERMINED + manual review."""
-    if result.evidence or result.detected_blocker == B.UNDETERMINED:
+    """A specific blocker is not trusted without PARTICIPANT evidence: with no evidence, or with evidence that
+    is only the assistant's own lines (its interpretation, not a customer statement), it becomes UNDETERMINED
+    and goes to manual review."""
+    if result.detected_blocker == B.UNDETERMINED:
         return result, []
     original = result.detected_blocker.value
-    note = f"Asserted blocker {original} had no supporting transcript evidence and was downgraded to UNDETERMINED."
+    if not result.evidence:
+        note = f"Asserted blocker {original} had no supporting transcript evidence and was downgraded to UNDETERMINED."
+        missing = f"Transcript evidence for the claimed blocker ({original})."
+    elif not _participant_evidence(result):
+        note = (f"Asserted blocker {original} was supported only by the assistant's own lines (an interpretation, "
+                "not a statement by the participant) and was downgraded to UNDETERMINED.")
+        missing = f"A clear statement or confirmation by the participant for the claimed blocker ({original})."
+    else:
+        return result, []
     downgraded = result.model_copy(update={
         "detected_blocker": B.UNDETERMINED,
         "conversation_outcome": O.UNCLEAR,
@@ -88,7 +108,7 @@ def downgrade_if_unsupported(result: ModelAnalysisResult) -> tuple[ModelAnalysis
         "promised_payment_date": None,
         "confidence_score": min(result.confidence_score, 0.4),
         "human_review_required": True,
-        "missing_information": (result.missing_information + [f"Transcript evidence for the claimed blocker ({original})."])[:8],
+        "missing_information": (result.missing_information + [missing])[:8],
     })
     return downgraded, [note]
 

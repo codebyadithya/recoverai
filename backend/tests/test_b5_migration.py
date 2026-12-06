@@ -77,8 +77,8 @@ def test_b4_database_upgrades_and_every_row_is_preserved(b4_engine):
         assert c.execute(text("SELECT amount_paise, payment_status FROM invoices")).one() == (1000, "UNPAID")
         assert c.execute(text("SELECT text FROM voice_transcript_entries")).scalar() == "hello"
         assert c.execute(text("SELECT status FROM voice_analyses")).scalar() == "COMPLETED"
-        assert [r[0] for r in c.execute(text("SELECT version FROM schema_migrations ORDER BY version"))] == [1, 2, 3, 4, 5]
-    assert [m[0] for m in MIGRATIONS][-1] == 5
+        assert [r[0] for r in c.execute(text("SELECT version FROM schema_migrations ORDER BY version"))] == [m[0] for m in MIGRATIONS]
+    assert 5 in [m[0] for m in MIGRATIONS]  # B5 migration still registered (later ones may follow)
 
 
 def test_repeat_startup_is_safe(b4_engine):

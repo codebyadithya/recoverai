@@ -115,7 +115,20 @@ Migration 5 (`add_policy_reviews_and_task_links`) is additive and idempotent and
 ## Webhook idempotency (unchanged storage, extended audit)
 `voice_events.deduplication_key` (unique) remains the processed-event record. B5: an event row is committed **only together with** its business effect (a failed apply rolls both back, so a provider retry is processed normally), and a duplicate delivery writes a `WEBHOOK_DUPLICATE_IGNORED` activity without repeating any effect. Note: Python's `sqlite3` driver COMMITS when a SAVEPOINT is released, so `begin_nested()` is not a rollback boundary on SQLite; the event path therefore does not use one.
 
-## schema_migrations (B2)
+## outbound_calls (B6, migration 6)
+One real outbound PSTN call attempt. Persisted **before** the provider is contacted.
+`id` (PK uuid), `invoice_id` (FK -> invoices.id), `voice_session_id` (FK -> voice_sessions.id; the linked session through which events, transcript, B4 analysis and B5 review are reused), `idempotency_key` (**unique**), `destination_number` and `from_number` (E.164; **masked in every API response and never logged**), `state` (CHECK: CREATED, DISPATCHING, ACCEPTED, ROOM_ACTIVE, COMPLETED, FAILED, OUTCOME_UNKNOWN, EXPIRED), `room_name` (unique, nullable), `participant_id`, `sip_call_id`, `dispatch_id`, `provider_response` (JSON; bounded, sanitised subset of the per-number result: no headers, no secrets), `failure_code`, `failure_message` (static text), `dispatched_at`, `callback_received_at`, `completed_at`, `created_at`, `updated_at` (UTC).
+Indexes: `invoice_id`, `state`, `destination_number`, `voice_session_id`, `created_at`; **partial unique** `uq_outbound_one_live_per_destination` on `destination_number` where state is CREATED / DISPATCHING / ACCEPTED / ROOM_ACTIVE / OUTCOME_UNKNOWN, so a number can never have two live records (database-enforced, concurrency-tested). `RINGING`/`CONNECTED` states do not exist because no documented provider event supports them.
+Migration 6 (`add_outbound_calls`) is additive and idempotent; it is tested against a populated copy of the B5 schema. The linked `voice_sessions` row for a phone call uses `client_request_id = "outbound:<idempotency key>"` and a generated `recoverai-phone-<uuid>` identity.
+
+## Language columns (B7, migration 7)
+All nullable and additive; existing rows are untouched (NULL language == English).
+- `voice_sessions.language_code` (selected at creation; the callback's only source of truth), `served_stt_provider`, `served_stt_model`, `served_tts_model`, `served_tts_speaker` (the speech configuration HeyKoala was actually served; NULL until the config callback runs).
+- `voice_transcript_entries.detected_language_code`, `language_probability` (only if supplied by the client from a real provider event).
+- `outbound_calls.language_code` (stored before dispatch; read by the per-call callback).
+Migration 7 (`add_language_columns`) is idempotent and tested against a populated copy of the B6 schema. Transcript text columns store Unicode as-is (UTF-8).
+
+## schema_migrations (B2)## schema_migrations (B2)
 `version` (PK int), `name`, `applied_at` (UTC). Bookkeeping for the migration runner below.
 
 ## Schema migration (B2)

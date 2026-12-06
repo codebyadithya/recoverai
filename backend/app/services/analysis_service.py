@@ -256,6 +256,7 @@ def analyze_session(
         fail(exc.code, exc.status_code, exc.message, exc.issues)
 
     model_result, notes = val.downgrade_if_unsupported(model_result)
+    downgraded = bool(notes)
     weak = val.evidence_weak_for_blocker(model_result)
     if weak:
         notes.append("Evidence quotes do not clearly mention the document named by the blocker.")
@@ -264,7 +265,7 @@ def analyze_session(
         notes.append("Transcript contains text that resembles an attempt to instruct the model.")
     required, triggers, reason = val.compute_human_review(
         model_result, threshold=settings.analysis_confidence_threshold,
-        injection_suspected=injection, evidence_incomplete=bool(notes and (weak or not model_result.evidence)),
+        injection_suspected=injection, evidence_incomplete=downgraded or weak,
     )
     final = AnalysisResult(
         **{k: v for k, v in model_result.model_dump().items() if k not in ("human_review_required", "human_review_reason")},

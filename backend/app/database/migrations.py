@@ -18,6 +18,7 @@ from app.database.connection import Base
 from app.database.models import (
     SchemaMigration,
     AnalysisReview,
+    OutboundCall,
     ResolutionTask,
     VoiceAnalysis,
     VoiceEvent,
@@ -103,12 +104,35 @@ def _m5_policy_reviews(conn: Connection) -> None:
                       "ON resolution_tasks (voice_session_id)"))
 
 
+def _m6_outbound_calls(conn: Connection) -> None:
+    """B6: outbound_calls table (additive; nothing existing is altered)."""
+    OutboundCall.__table__.create(conn, checkfirst=True)
+
+
+def _m7_language_columns(conn: Connection) -> None:
+    """B7: nullable language columns. Additive; existing rows keep NULL (== English)."""
+    wanted = {
+        "voice_sessions": [("language_code", "VARCHAR(10)"), ("served_stt_provider", "VARCHAR(50)"),
+                           ("served_stt_model", "VARCHAR(80)"), ("served_tts_model", "VARCHAR(80)"),
+                           ("served_tts_speaker", "VARCHAR(80)")],
+        "voice_transcript_entries": [("detected_language_code", "VARCHAR(10)"), ("language_probability", "FLOAT")],
+        "outbound_calls": [("language_code", "VARCHAR(10)")],
+    }
+    for table, columns in wanted.items():
+        existing = {c["name"] for c in inspect(conn).get_columns(table)}
+        for name, ddl in columns:
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[Connection], None]]] = [
     (1, "add_invoice_paid_amount_paise", _m1_add_paid_amount),
     (2, "add_b2_indexes", _m2_add_indexes),
     (3, "add_voice_tables", _m3_voice_tables),
     (4, "add_voice_analyses", _m4_voice_analyses),
     (5, "add_policy_reviews_and_task_links", _m5_policy_reviews),
+    (6, "add_outbound_calls", _m6_outbound_calls),
+    (7, "add_language_columns", _m7_language_columns),
 ]
 
 

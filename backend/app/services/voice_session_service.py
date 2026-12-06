@@ -26,7 +26,7 @@ from app.schemas.voice import (
     VoiceSessionCreateRequest,
     VoiceSessionCreateResponse,
 )
-from app.services import heykoala_client, invoice_service, voice_event_service
+from app.services import heykoala_client, invoice_service, language_profiles, voice_event_service
 from app.services.heykoala_client import ProviderError, ProviderOutcome
 
 logger = logging.getLogger("recoverai.voice")
@@ -99,6 +99,7 @@ def create_session(
             "Idempotency-Key header is required (8-128 chars: letters, digits, _ . : -)",
         )
     _require_config(settings)
+    language_profiles.require_enabled(settings, payload.language_code)  # before anything is persisted
 
     invoice = repo.get_invoice(db, payload.invoice_id)
     if invoice is None:
@@ -114,6 +115,7 @@ def create_session(
         client_request_id=idempotency_key,
         participant_identity=f"recoverai-user-{uuid.uuid4()}",
         participant_name=payload.participant_name,
+        language_code=payload.language_code,
         status=S.CREATING,
     )
     db.add(session)
@@ -173,6 +175,7 @@ def create_session(
         participant_identity=session.participant_identity,
         participant_name=session.participant_name,
         status=session.status,
+        language_code=session.language_code,
         token=result.token,
         created_at=session.created_at,
     )
@@ -224,6 +227,8 @@ def submit_transcript(db: Session, session_id: str, payload: TranscriptSubmit) -
         entry = VoiceTranscriptEntry(
             voice_session_id=session.id, client_entry_id=client_entry_id, sequence=next_seq,
             speaker=payload.speaker, text=payload.text, is_final=True, created_at=utcnow(),
+            detected_language_code=payload.detected_language_code,
+            language_probability=payload.language_probability,
         )
         try:
             with db.begin_nested():

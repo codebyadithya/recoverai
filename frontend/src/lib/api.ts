@@ -1,6 +1,7 @@
 import { ApiError } from "./api-error";
 import { isVoiceAnalysis } from "../types/analysis";
 import type { VoiceAnalysis } from "../types/analysis";
+import type { LanguagesResponse } from "../types/language";
 import type {
   CreateTaskPayload,
   DashboardSummary,
@@ -220,6 +221,9 @@ export const api = {
       timeoutMs: VOICE_CREATE_TIMEOUT_MS,
     }),
 
+  getVoiceLanguages: (options: ReqOpts = {}) =>
+    request<LanguagesResponse>("/api/voice/languages", { signal: options.signal }),
+
   getVoiceSession: (sessionId: string, options: ReqOpts = {}) =>
     request<VoiceSession>(`/api/voice/sessions/${encodeURIComponent(sessionId)}`, { signal: options.signal }),
 
@@ -272,6 +276,7 @@ export const {
   getInvoiceTimeline,
   createVoiceSession,
   getVoiceSession,
+  getVoiceLanguages,
   submitTranscriptEntry,
   getVoiceTranscript,
   analyseVoiceSession,

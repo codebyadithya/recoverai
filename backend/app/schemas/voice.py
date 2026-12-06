@@ -13,6 +13,7 @@ MAX_TRANSCRIPT_CHARS = 4000
 _SPEAKER_RE = re.compile(r"^[A-Za-z0-9_.:\- ]{1,50}$")
 
 VoiceStatus = Literal["CREATING", "READY", "ACTIVE", "ENDED", "FAILED", "CREATION_UNKNOWN"]
+LanguageCode = Literal["en-IN", "kn-IN", "hi-IN"]
 VOICE_EVENT_TYPES = ("room_started", "room_finished", "participant_joined", "participant_left")
 
 
@@ -21,6 +22,8 @@ class VoiceSessionCreateRequest(BaseModel):
 
     invoice_id: str = Field(min_length=1, max_length=64, description="Invoice UUID (not the invoice number)")
     participant_name: str = Field(default=DEFAULT_PARTICIPANT_NAME, min_length=1, max_length=100)
+    # Fixed for the whole session. English stays the default so existing clients keep working.
+    language_code: LanguageCode = "en-IN"
 
     @field_validator("participant_name", mode="before")
     @classmethod
@@ -41,6 +44,7 @@ class VoiceSessionResponse(BaseModel):
     participant_identity: str
     participant_name: str
     status: VoiceStatus
+    language_code: str | None  # null on sessions created before B7 (English)
     started_at: datetime | None
     ended_at: datetime | None
     participant_joined_at: datetime | None
@@ -61,6 +65,7 @@ class VoiceSessionCreateResponse(BaseModel):
     participant_identity: str
     participant_name: str
     status: VoiceStatus
+    language_code: str
     token: str
     created_at: datetime
 
@@ -72,6 +77,16 @@ class TranscriptSubmit(BaseModel):
     speaker: str
     text: str
     is_final: bool
+    # Optional, stored only if the client has them from a real provider event. Never invented.
+    detected_language_code: str | None = Field(default=None, max_length=10)
+    language_probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+
+    @field_validator("detected_language_code")
+    @classmethod
+    def _lang(cls, v: str | None):
+        if v is not None and not re.fullmatch(r"[a-z]{2,3}(-[A-Z]{2})?|unknown", v):
+            raise ValueError("detected_language_code must look like 'kn-IN' or 'unknown'")
+        return v
 
     @field_validator("speaker")
     @classmethod
@@ -101,6 +116,8 @@ class TranscriptEntryResponse(BaseModel):
     speaker: str
     text: str
     is_final: bool
+    detected_language_code: str | None = None
+    language_probability: float | None = None
     created_at: datetime
 
 

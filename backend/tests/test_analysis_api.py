@@ -37,7 +37,7 @@ def test_analysis_completes_and_persists(aclient, adb, fake_model, voice_invoice
     assert body["status"] == "COMPLETED" and body["reused"] is False
     assert body["provider_gateway"] == "FORGEX_OPENROUTER"
     assert body["requested_model"] == body["model"] == "anthropic/claude-haiku-5.5"
-    assert body["prompt_version"] == "1.0.0" and body["schema_version"] == "1.0.0"
+    assert body["prompt_version"] == "1.2.0" and body["schema_version"] == "1.0.0"
     assert body["voice_session_id"] == ended_session and body["invoice_id"] == voice_invoice.id
     assert body["usage"]["input_tokens"] == 500 and body["usage"]["total_tokens"] == 750
     assert body["provider_response_id"] == "gen-test-0001"

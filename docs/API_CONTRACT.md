@@ -514,10 +514,91 @@ State machine: `PENDING -> APPROVED | REJECTED | MANUAL_REVIEW_REQUIRED`; `MANUA
 4. Never show "paid" because of a claim; show `customer_reported_payment_status` (customer statement) next to `recorded_invoice_payment_status`.
 5. Label reviewer inputs as unverified until authentication exists.
 
+## IMPLEMENTED — Outbound phone calls (B6, Hey Koala `/call`)
+
+**Real telephone calls to real people. Not the browser WebCall.** Disabled by default and **not for the frontend**: dispatch requires a server-side token (`X-RecoverAI-Call-Token`) that must never reach React/Vite code. No call button should be built. Tested with a mocked provider only; **no real call has been placed or verified**. Full details: `docs/OUTBOUND_TELEPHONY.md`.
+
+### POST /api/outbound/calls  (server-side / operator use)
+Headers: `X-RecoverAI-Call-Token` (**required**), `Idempotency-Key` (**required**, 8-128 chars `[A-Za-z0-9_.:-]`).
+```json
+{"invoice_id": "<invoice uuid>", "destination_number": "+91XXXXXXXXXX", "confirm": true}
+```
+`destination_number` must be E.164 **and** exactly on the server allowlist; `confirm` must be `true`; unknown fields rejected; exactly one number (no batches). `201` new, `200` replay of the same key (`reused: true`, no second provider call).
+```json
+{"outbound_call_id": "<uuid>", "invoice_id": "<uuid>", "voice_session_id": "<uuid>", "state": "ACCEPTED",
+ "destination_masked": "+91******1234", "room_name": "...", "participant_id": "...", "sip_call_id": "...",
+ "dispatch_id": "...", "failure_code": null, "failure_message": null, "dispatched_at": "...Z",
+ "callback_received_at": null, "completed_at": null, "created_at": "...Z", "updated_at": "...Z",
+ "answered_confirmed": false, "reused": false}
+```
+`state`: `CREATED` `DISPATCHING` `ACCEPTED` `ROOM_ACTIVE` `COMPLETED` `FAILED` `OUTCOME_UNKNOWN` `EXPIRED`. **`ACCEPTED` and `ROOM_ACTIVE` never mean "answered"** (`answered_confirmed` is always `false`). Numbers are always masked in responses.
+
+| Status | code | Meaning |
+|---|---|---|
+| 401 | `CALL_TOKEN_REQUIRED` / `CALL_TOKEN_INVALID` | missing/wrong dispatch token (checked before anything else) |
+| 403 | `OUTBOUND_DISABLED` | outbound calling is switched off |
+| 503 | `OUTBOUND_CONFIG_MISSING` | `details.missing_settings` lists names only |
+| 403 | `DESTINATION_NOT_ALLOWED` | number not on the allowlist |
+| 422 | `VALIDATION_ERROR` | bad number format, `confirm` not true, bad key, unknown fields |
+| 404 / 409 | `INVOICE_NOT_FOUND` / `INVOICE_NOT_ELIGIBLE_FOR_VOICE` | unknown invoice; paid, cancelled or zero balance |
+| 409 | `OUTBOUND_CALL_IN_PROGRESS` | another live record exists for that number |
+| 409 | `OUTBOUND_IDEMPOTENCY_CONFLICT` | key already used for a different request |
+| 502/503/504 | `HEYKOALA_AUTHENTICATION_FAILED`, `HEYKOALA_REQUEST_REJECTED`, `HEYKOALA_UNAVAILABLE`, `HEYKOALA_TIMEOUT`, `HEYKOALA_INVALID_RESPONSE`, `OUTBOUND_CALL_FAILED` | provider problems; `details.outbound_call_id` + `details.state` (`FAILED` or `OUTCOME_UNKNOWN`). **Never retried automatically.** |
+| 404 / 409 | `OUTBOUND_CALL_NOT_FOUND` / `INVALID_OUTBOUND_TRANSITION` | read / resolve errors |
+
+### GET /api/outbound/calls/{id}  and  GET /api/outbound/calls?invoice_id=&limit=&offset=
+Read-only, no token, masked numbers. Same object without `reused`; list is `{items,total,limit,offset}` (default 50, max 100).
+
+### POST /api/outbound/calls/{id}/resolve-unknown  (token)
+`{"resolution": "NOT_PLACED" | "PLACED", "confirm": true}` — only from `OUTCOME_UNKNOWN`; `NOT_PLACED` -> `FAILED`, `PLACED` -> `COMPLETED`.
+
+### Provider callback (not for the frontend)
+`POST /api/outbound/agent-config/{HEYKOALA_AGENT_CONFIG_SECRET}/{call_id}` — request `{room_name, phone_number, metadata}` per the Hey Koala spec; returns the agent configuration (phone-call prompt) or `{"allow": false}` if the call is unknown, disabled, finished, for another number/room, or the invoice is no longer payable. Lifecycle events use the existing `POST /api/voice/events/{secret}` (matched by `room_name`; payload field names remain **unverified**, see B3).
+
+### Activity-timeline event types
+`OUTBOUND_CALL_REQUESTED`, `OUTBOUND_CALL_ACCEPTED`, `OUTBOUND_CALL_FAILED`, `OUTBOUND_CALL_OUTCOME_UNKNOWN`, `OUTBOUND_CALL_ROOM_ACTIVE`, `OUTBOUND_CALL_COMPLETED`, `OUTBOUND_CALL_EXPIRED`. Metadata: `outbound_call_id`, `voice_session_id`, `state`, `destination_masked`, `failure_code`.
+
+### Frontend impact (for Darshan)
+None required. Do **not** add a call button or any call token to the frontend. Later, the invoice screen may show outbound-call history through the read-only GET endpoints; an outbound call's conversation appears as a normal `voice_session` (`voice_session_id`) and flows through the existing analysis (`/analyze`) and review screens once it is `ENDED` and has transcript entries.
+
+## IMPLEMENTED — Multilingual voice (B7: English, Kannada, Hindi)
+
+HeyKoala runs Sarvam STT/TTS; RecoverAI selects the language per session/call. The language is **fixed for the whole conversation** (no automatic switching). Provider-capability verified, **not live-conversation verified**. Details: `docs/MULTILINGUAL_VOICE.md`.
+
+### GET /api/voice/languages
+Languages the UI may offer. Reads configuration and a cached provider check; **never calls HeyKoala**.
+```json
+{"default_language": "en-IN", "languages": [
+  {"language_code": "kn-IN", "display_name": "Kannada", "native_name": "ಕನ್ನಡ", "enabled": true, "selectable": true,
+   "validation_status": "CONFIGURED", "stt_model": "saaras:v3", "tts_model": "bulbul:v3",
+   "provider_check": {"checked_at": null, "ok": null, "problems": [], "last_error": null}}]}
+```
+Offer only `selectable: true` languages. `validation_status`: `DISABLED`, `INCOMPLETE`, `CONFIGURED`, `PROVIDER_VERIFIED`, `PROVIDER_MISMATCH` (not selectable), `LIVE_VERIFIED`. Hindi (`hi-IN`) is disabled until the server enables it.
+
+### POST /api/voice/languages/verify  (operator, header `X-RecoverAI-Call-Token`)
+Re-checks every language against the live HeyKoala catalogue and returns the same shape. `401 CALL_TOKEN_*` without the token. Not for the frontend.
+
+### Language on sessions and calls (additive)
+- `POST /api/voice/sessions` body gains `language_code`: `"en-IN"` (default when omitted), `"kn-IN"`, `"hi-IN"`. Response and `GET /api/voice/sessions/{id}` gain `language_code` (`null` on sessions created before B7 = English).
+- `POST /api/outbound/calls` body gains `language_code` (same values/default); responses gain `language_code`. A replayed `Idempotency-Key` with a different language is `409 OUTBOUND_IDEMPOTENCY_CONFLICT`.
+- `POST /api/voice/sessions/{id}/transcript` accepts optional `detected_language_code` (`kn-IN` form or `unknown`) and `language_probability` (0-1); stored entries return both (null unless the client supplied them from a real provider event; never invented).
+- Errors: `422 LANGUAGE_NOT_ENABLED` (valid code, not enabled/complete; `details.enabled_languages`), `422 VALIDATION_ERROR` for an unsupported code. Nothing is stored or sent to HeyKoala when refused.
+- Transcript text is served as real UTF-8 characters, exactly as stored.
+
+### Frontend impact (for Darshan)
+The voice readiness dialog has a language selector fed by `GET /api/voice/languages` (English only while loading/failed); it sends `language_code` only for non-English; the session page shows the saved language. No credentials or callback secrets are involved.
+
 ---
+
+## PLANNED---
 
 ## PLANNED (not implemented; names may change)
 - Task update / approval endpoints
 - Outbound phone (PSTN) calling — **not planned for this stage and not implemented**
 - Transcript and Bedrock analysis endpoints
 - Policy-engine / approval endpoints
+
+---
+
+## B8 (voice reliability): no API changes
+B8 adds **no endpoints and no request/response fields**. It changes backend configuration only (`HEYKOALA_VAD_PROFILE`, `HEYKOALA_VAD_OVERRIDES`; noise-cancellation settings now nullable) and agent/analysis behaviour: analysis `prompt_version` is now `1.2.0`, and an analysis whose blocker is supported only by the assistant's lines is returned as `UNDETERMINED` with `human_review_required: true` and a `validation_notes` entry. **Frontend:** nothing required for F6. One open item for the frontend owner and HeyKoala: whether the SDK can disable browser `noiseSuppression` (see `docs/VOICE_RELIABILITY_TEST.md`).

@@ -8,6 +8,7 @@ is never modified; only a sanitised copy is sent to the model.
 import hashlib
 import json
 import re
+import unicodedata
 
 # Each rule: (name, compiled regex, replacement). Order matters: most specific first.
 _RULES: list[tuple[str, re.Pattern, object]] = []
@@ -47,6 +48,18 @@ _rule("pan", r"(?<![A-Za-z0-9])[A-Z]{5}\d{4}[A-Z](?![A-Za-z0-9])", "[REDACTED_PA
 _rule("aadhaar", r"(?<![\w.])\d{4}[ -]\d{4}[ -]\d{4}(?![\w])|(?<![\w.])\d{12}(?![\w])", "[REDACTED_AADHAAR]")
 _rule("phone", r"(?<![\w.,])(?:\+\d{1,3}[ -]?)?(?:\(?0?\)?[ -]?)?[6-9]\d{4}[ -]?\d{5}(?![\w])|"
                r"(?<![\w.,])\+\d{1,3}[ -]?\d[\d -]{7,12}\d(?![\w])", "[REDACTED_PHONE]")
+
+
+def _indic_phone_repl(m: re.Match) -> str:
+    """Ten digits written in a non-ASCII script (e.g. Devanagari/Kannada digits) that form a mobile number."""
+    raw = m.group(0)
+    digits = [unicodedata.digit(ch) for ch in raw if ch.isdigit()]
+    if len(digits) == 10 and digits[0] in (6, 7, 8, 9) and any(not ch.isascii() for ch in raw if ch.isdigit()):
+        return "[REDACTED_PHONE]"
+    return raw
+
+
+_rule("phone_indic_digits", r"(?<![\w.,])(?:\d[ -]?){9}\d(?![\w])", _indic_phone_repl)
 
 
 def sanitise_text(text: str) -> tuple[str, dict[str, int]]:

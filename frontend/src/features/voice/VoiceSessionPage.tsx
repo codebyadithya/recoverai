@@ -14,6 +14,7 @@ import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { getInvoice, getVoiceSession, getVoiceTranscript } from "../../lib/api";
 import { AnalyseSessionPanel } from "./AnalyseSessionPanel";
+import { languageLabel } from "./languages";
 import { InvoiceContextCard } from "./InvoiceContextCard";
 import { TranscriptPanel, fromItems } from "./TranscriptPanel";
 import { VoiceControlPanel } from "./VoiceControlPanel";
@@ -81,6 +82,7 @@ export function VoiceSessionPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             {backendStatus && <Badge variant={STATUS_VARIANT[backendStatus] ?? "default"} title="Status recorded by the RecoverAI backend">Backend: {String(backendStatus).toLowerCase()}</Badge>}
+            {session && session.language_code !== undefined && <Badge variant="default" title="Conversation language, fixed for this session">Language: {languageLabel(session.language_code)}</Badge>}
             <span title={sessionId}>Session {sessionId.slice(0, 8)}</span>
           </div>
         }

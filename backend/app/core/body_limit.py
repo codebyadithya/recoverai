@@ -5,8 +5,9 @@ from app.core.exceptions import AppError, error_body
 
 
 class BodyLimitMiddleware:
-    def __init__(self, app, max_bytes: int = 64 * 1024, path_prefix: str = "/api/voice"):
-        self.app, self.max_bytes, self.prefix = app, max_bytes, path_prefix
+    def __init__(self, app, max_bytes: int = 64 * 1024, path_prefix: str | tuple[str, ...] = ("/api/voice", "/api/outbound")):
+        self.app, self.max_bytes = app, max_bytes
+        self.prefix = (path_prefix,) if isinstance(path_prefix, str) else tuple(path_prefix)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not scope["path"].startswith(self.prefix):

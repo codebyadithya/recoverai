@@ -14,27 +14,17 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.voice_reliability import REFERENCE_VAD, vad_config
 from app.core.exceptions import AppError
 from app.database import repositories as repo
 from app.database.models import VoiceSession, VoiceSessionStatus as S
-from app.services import invoice_service
+from app.services import invoice_service, language_profiles
 
 logger = logging.getLogger("recoverai.voice")
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "heykoala_agent.md"
 CALL_EVENTS = ["room_started", "room_finished", "participant_joined", "participant_left"]
-VAD_CONFIG = {
-    "min_silence_duration": 0.55,
-    "activation_threshold": 0.5,
-    "min_speech_duration": 0.05,
-    "prefix_padding_duration": 0.5,
-    "min_endpointing_delay": 0.3,
-    "max_endpointing_delay": 1.5,
-    "min_interruption_duration": 0.5,
-    "min_interruption_words": 0,
-    "resume_false_interruption": True,
-    "false_interruption_timeout": 0.9,
-}
+VAD_CONFIG = REFERENCE_VAD.model_dump()  # pre-B8 reference values; the live value comes from settings
 REJECT = {"allow": False}
 _SERVABLE = (S.CREATING, S.READY, S.ACTIVE)  # CREATING: agent can call before /webCall returns
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
@@ -65,7 +55,8 @@ def render(template: str, values: dict[str, str]) -> str:
     return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), template)
 
 
-def build_values(settings: Settings, invoice, today) -> dict[str, str]:
+def build_values(settings: Settings, invoice, today, profile: "language_profiles.LanguageProfile | None" = None) -> dict[str, str]:
+    profile = profile or language_profiles.build_profile(settings, language_profiles.DEFAULT_LANGUAGE)
     balance = invoice_service.balance_due(invoice)
     overdue = invoice_service.days_overdue(invoice, today)
     if overdue > 0:
@@ -74,8 +65,12 @@ def build_values(settings: Settings, invoice, today) -> dict[str, str]:
         timing = "due today"
     else:
         timing = f"due in {(invoice.due_date - today).days} day(s)"
+    configured = _clean_value(settings.supplier_name) if settings.supplier_name else None
     return {
-        "supplier": _clean_value(settings.supplier_name) if settings.supplier_name else "the supplier",
+        "supplier": configured or "the supplier",
+        # What the agent SPEAKS when no supplier name is configured: in the conversation language.
+        "supplier_spoken": configured or profile.supplier_fallback,
+        "language_instructions": profile.language_instructions,
         "invoice_number": _clean_value(invoice.invoice_number),
         "customer_name": _clean_value(invoice.customer_name),
         "amount": invoice_service.paise_to_inr_spoken(invoice.amount_paise),
@@ -85,33 +80,33 @@ def build_values(settings: Settings, invoice, today) -> dict[str, str]:
     }
 
 
-def build_agent_config(settings: Settings, invoice, today) -> dict:
-    values = build_values(settings, invoice, today)
+def build_agent_config(settings: Settings, invoice, today, *, prompt_path: Path | None = None,
+                       first_message: str | None = None, profile: "language_profiles.LanguageProfile | None" = None,
+                       channel: str = "browser") -> dict:
+    """Agent configuration. With no profile this is the English behaviour that existed before B7; the
+    browser and outbound callbacks pass the session's/call's persisted language profile and their channel."""
+    profile = profile or language_profiles.build_profile(settings, language_profiles.DEFAULT_LANGUAGE)
+    values = build_values(settings, invoice, today, profile)
     base = settings.public_base_url
+    if first_message is None:
+        if channel == "outbound":
+            first_message = profile.first_message_outbound or settings.heykoala_outbound_first_message
+        else:
+            first_message = profile.first_message_browser or settings.heykoala_first_message
     return {
-        "system_prompt": render(PROMPT_PATH.read_text(encoding="utf-8"), values),
+        "system_prompt": render((prompt_path or PROMPT_PATH).read_text(encoding="utf-8"), values),
         "model_type": settings.heykoala_model_type,
-        "first_message": render(settings.heykoala_first_message, values),
+        "first_message": render(first_message, values),
         "uninterruptible_greeting": False,
-        "stt_config": {
-            "provider": settings.heykoala_stt_provider,
-            "config": {"model": settings.heykoala_stt_model, "language": settings.heykoala_stt_language},
-        },
+        "stt_config": profile.stt_config(),
         "llm_config": {
             "provider": settings.heykoala_llm_provider,
             "config": {"model": settings.heykoala_llm_model, "temperature": settings.heykoala_llm_temperature},
         },
-        "tts_config": {
-            "provider": settings.heykoala_tts_provider,
-            "config": {
-                "model": settings.heykoala_tts_model,
-                "target_language_code": settings.heykoala_tts_language,
-                "speaker": settings.heykoala_tts_speaker,
-            },
-        },
+        "tts_config": profile.tts_config(),
         "tools": [],
         "mcp_servers": "",
-        "vad_config": dict(VAD_CONFIG),
+        "vad_config": vad_config(settings),
         "call_event_webhook": {
             "webhook_url": f"{base}/api/voice/events/{settings.heykoala_events_secret.get_secret_value()}",
             "call_events": list(CALL_EVENTS),
@@ -142,4 +137,19 @@ def handle_agent_config(db: Session, settings: Settings, payload, today) -> dict
     invoice = repo.get_invoice(db, session.invoice_id)
     if invoice is None or not invoice_service.has_open_balance(invoice):
         return dict(REJECT)
-    return build_agent_config(settings, invoice, today)
+    # Language comes ONLY from the persisted session (never from callback metadata). An unknown or
+    # disabled language is denied rather than silently replaced by another one.
+    profile = language_profiles.resolve_for_callback(settings, session.language_code)
+    if profile is None:
+        logger.warning("Agent config callback rejected (language not servable, session=%s)", session.id)
+        return dict(REJECT)
+    config = build_agent_config(settings, invoice, today, profile=profile, channel="browser")
+    record_served_config(db, session, profile)
+    return config
+
+
+def record_served_config(db: Session, session: VoiceSession, profile) -> None:
+    """Remember which speech configuration HeyKoala was actually given for this session."""
+    session.served_stt_provider, session.served_stt_model = profile.stt_provider, profile.stt_model
+    session.served_tts_model, session.served_tts_speaker = profile.tts_model, profile.tts_speaker
+    db.commit()

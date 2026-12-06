@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -214,6 +215,14 @@ class VoiceSession(Base):
     last_event_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     failure_code: Mapped[str | None] = mapped_column(String(50))
     failure_message: Mapped[str | None] = mapped_column(String(300))
+    # B7: conversation language selected at creation (NULL on pre-B7 rows == English). Authoritative for the
+    # config callback; never taken from callback metadata.
+    language_code: Mapped[str | None] = mapped_column(String(10))
+    # The speech configuration HeyKoala was actually served (NULL until the config callback runs).
+    served_stt_provider: Mapped[str | None] = mapped_column(String(50))
+    served_stt_model: Mapped[str | None] = mapped_column(String(80))
+    served_tts_model: Mapped[str | None] = mapped_column(String(80))
+    served_tts_speaker: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -257,6 +266,9 @@ class VoiceTranscriptEntry(Base):
     speaker: Mapped[str] = mapped_column(String(50))
     text: Mapped[str] = mapped_column(Text)
     is_final: Mapped[bool] = mapped_column(Boolean)
+    # B7: only stored when the client supplies them from a real provider event; never invented.
+    detected_language_code: Mapped[str | None] = mapped_column(String(10))
+    language_probability: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -328,3 +340,59 @@ class AnalysisReview(Base):
     policy_snapshot: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     decided_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class OutboundCallState:
+    CREATED = "CREATED"
+    DISPATCHING = "DISPATCHING"
+    ACCEPTED = "ACCEPTED"  # provider said the call was initiated. NOT "answered".
+    ROOM_ACTIVE = "ROOM_ACTIVE"  # a lifecycle event showed room activity. Still NOT proof of answer.
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN"
+    EXPIRED = "EXPIRED"  # no terminal event within the TTL; treated as ended, outcome NOT confirmed
+    ALL = (CREATED, DISPATCHING, ACCEPTED, ROOM_ACTIVE, COMPLETED, FAILED, OUTCOME_UNKNOWN, EXPIRED)
+    # A destination may have at most ONE record in these states (enforced by a partial unique index).
+    LIVE = (CREATED, DISPATCHING, ACCEPTED, ROOM_ACTIVE, OUTCOME_UNKNOWN)
+
+
+class OutboundCall(Base):
+    """One real outbound PSTN call attempt (Hey Koala POST /call). Persisted BEFORE dispatch."""
+
+    __tablename__ = "outbound_calls"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN (" + ", ".join(f"'{v}'" for v in OutboundCallState.ALL) + ")",
+            name="ck_outbound_calls_state",
+        ),
+        # DB-level guard against ringing the same number twice: one live record per destination.
+        Index("uq_outbound_one_live_per_destination", "destination_number", unique=True,
+              sqlite_where=text("state IN ('CREATED', 'DISPATCHING', 'ACCEPTED', 'ROOM_ACTIVE', 'OUTCOME_UNKNOWN')")),
+        Index("ix_outbound_calls_invoice_id", "invoice_id"),
+        Index("ix_outbound_calls_state", "state"),
+        Index("ix_outbound_calls_destination_number", "destination_number"),
+        Index("ix_outbound_calls_voice_session_id", "voice_session_id"),
+        Index("ix_outbound_calls_created_at", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("invoices.id"))
+    # Linked session lets the existing event / transcript / B4 analysis / B5 review pipeline be reused.
+    voice_session_id: Mapped[str | None] = mapped_column(ForeignKey("voice_sessions.id"))
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
+    destination_number: Mapped[str] = mapped_column(String(20))  # E.164; masked in every API response/log
+    from_number: Mapped[str] = mapped_column(String(20))
+    state: Mapped[str] = mapped_column(String(20))
+    room_name: Mapped[str | None] = mapped_column(String(255), unique=True)
+    participant_id: Mapped[str | None] = mapped_column(String(255))
+    sip_call_id: Mapped[str | None] = mapped_column(String(255))
+    dispatch_id: Mapped[str | None] = mapped_column(String(255))
+    provider_response: Mapped[dict | None] = mapped_column(JSON)  # sanitised, bounded subset only
+    failure_code: Mapped[str | None] = mapped_column(String(50))
+    failure_message: Mapped[str | None] = mapped_column(String(300))
+    language_code: Mapped[str | None] = mapped_column(String(10))  # B7: stored BEFORE dispatch; read by the callback
+    dispatched_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    callback_received_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)

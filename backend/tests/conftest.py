@@ -337,9 +337,10 @@ def adb(aclient):
         session.close()
 
 
-def make_ended_session(client, invoice_id, lines=None, end=True):
+def make_ended_session(client, invoice_id, lines=None, end=True, language_code=None):
     """Create a real B3 session through the API, add final transcript entries, then end it."""
-    sid = create_voice_session(client, invoice_id).json()["session_id"]
+    extra = {"language_code": language_code} if language_code else {}
+    sid = create_voice_session(client, invoice_id, **extra).json()["session_id"]
     for speaker, text in (lines if lines is not None else [
         ("agent", "Hello, I am RecoverAI's AI assistant. Have you received invoice INV-9001?"),
         ("user", USER_GRN_TEXT),
@@ -364,3 +365,127 @@ def ended_session(aclient, voice_invoice):
 
 def analyze(client, sid, key=None):
     return client.post(f"/api/voice/sessions/{sid}/analyze", headers={"Idempotency-Key": key or new_key()})
+
+
+# ---------------------------------------------------------------------------
+# Outbound PSTN (B6) fixtures. The provider is ALWAYS mocked: no real call is ever placed by tests.
+# All numbers/ids below are obviously fake test values.
+# ---------------------------------------------------------------------------
+OUT_DEST = "+919000000001"
+OUT_DEST_2 = "+919000000002"
+OUT_FROM = "+918000000000"
+OUT_TRUNK = "ST_TESTTRUNK01"
+DISPATCH_TOKEN = "dispatchtok_" + "Q7r8S9t0" * 4
+
+
+class FakePhone:
+    """Fake Hey Koala /call. Records requests; mode selects behaviour; on_request can inspect state."""
+
+    def __init__(self):
+        self.requests: list[httpx.Request] = []
+        self.mode = "ok"  # ok | success_false | status:<code> | timeout | read_error | connect_error
+        #                   | not_json | no_results | wrong_number | batch
+        self.n = 0
+        self.on_request = None  # callable(body) invoked while the request is "in flight"
+        self._lock = __import__("threading").Lock()
+
+    @property
+    def calls(self) -> int:
+        return len([r for r in self.requests if r.url.path == "/call"])
+
+    def last_body(self) -> dict:
+        return json.loads([r for r in self.requests if r.url.path == "/call"][-1].content)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.method != "POST":  # e.g. discovery GETs: this fake does not serve them
+            return httpx.Response(404)
+        body = json.loads(request.content)
+        if request.url.path == "/webCall":  # browser sessions keep working alongside outbound calls
+            with self._lock:
+                self.web_n = getattr(self, "web_n", 0) + 1
+                n = self.web_n
+            return httpx.Response(200, json={
+                "token": FAKE_TOKEN, "room_name": f"browser-room-{n}", "agent_name": "TEST_AGENT",
+                "participant_identity": body["participant_identity"], "participant_name": body["participant_name"]})
+        if request.url.path != "/call":
+            return httpx.Response(404)
+        if self.on_request:
+            self.on_request(body)
+        mode, dest = self.mode, body["phone_numbers"][0]
+        if mode == "timeout":
+            raise httpx.ReadTimeout("slow", request=request)
+        if mode == "read_error":
+            raise httpx.ReadError("dropped", request=request)
+        if mode == "connect_error":
+            raise httpx.ConnectError("refused", request=request)
+        if mode.startswith("status:"):
+            return httpx.Response(int(mode.split(":")[1]), text="PROVIDER-RAW-DETAIL " + TEST_API_KEY)
+        if mode == "not_json":
+            return httpx.Response(200, text="<html>oops</html>")
+        if mode == "no_results":
+            return httpx.Response(200, json={"total": 1, "successful": 1, "failed": 0})
+        with self._lock:
+            self.n += 1
+            n = self.n
+        ok = {"phone_number": dest, "success": True, "message": "Call initiated", "room_name": f"outbound-room-{n}",
+              "participant_id": f"PA_test{n}", "sip_call_id": f"SCL_test{n}", "dispatch_id": f"AD_test{n}", "error": None}
+        if mode == "success_false":
+            return httpx.Response(200, json={"total": 1, "successful": 0, "failed": 1, "results": [
+                {"phone_number": dest, "success": False, "message": "Number unreachable", "room_name": None,
+                 "participant_id": None, "sip_call_id": None, "dispatch_id": None, "error": "SIP 486 busy PROVIDER-ERR"}]})
+        if mode == "wrong_number":
+            ok["phone_number"] = "+919999999999"
+        results = [ok]
+        if mode == "batch":  # tolerated: only OUR destination's entry is used
+            results = [{**ok, "phone_number": "+919000000077", "success": False, "room_name": None},
+                       ok, {**ok, "phone_number": "+919000000078", "room_name": "other-room"}]
+        return httpx.Response(200, json={"total": len(results), "successful": 1, "failed": len(results) - 1,
+                                         "results": results})
+
+
+@pytest.fixture()
+def phone():
+    return FakePhone()
+
+
+@pytest.fixture()
+def outbound_settings(voice_settings) -> Settings:
+    from pydantic import SecretStr
+
+    voice_settings.forgex_model_api_key = SecretStr(MODEL_KEY)
+    voice_settings.heykoala_outbound_enabled = True
+    voice_settings.heykoala_from_number = OUT_FROM
+    voice_settings.heykoala_sip_trunk_id = OUT_TRUNK
+    voice_settings.heykoala_outbound_allowed_numbers = [OUT_DEST]
+    voice_settings.heykoala_outbound_dispatch_token = SecretStr(DISPATCH_TOKEN)
+    return voice_settings
+
+
+@pytest.fixture()
+def oclient(outbound_settings, phone, fake_model):
+    app = create_app(outbound_settings)
+    app.state.heykoala_transport = httpx.MockTransport(phone.handler)
+    app.state.clock = lambda: FIXED_NOW
+    app.state.model_client = openai.OpenAI(
+        api_key=MODEL_KEY, base_url=outbound_settings.forgex_model_base_url, max_retries=0,
+        http_client=httpx.Client(transport=httpx.MockTransport(fake_model.handler)))
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture()
+def odb(oclient):
+    session = oclient.app.state.session_factory()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+def dispatch(client, invoice_id, key=None, dest=OUT_DEST, token=DISPATCH_TOKEN, **body):
+    headers = {"Idempotency-Key": key or new_key()}
+    if token is not None:
+        headers["X-RecoverAI-Call-Token"] = token
+    payload = {"invoice_id": invoice_id, "destination_number": dest, "confirm": True, **body}
+    return client.post("/api/outbound/calls", json=payload, headers=headers)

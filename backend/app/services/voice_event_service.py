@@ -137,6 +137,9 @@ def _apply(db: Session, session: VoiceSession, event: VoiceEvent) -> None:
             session.status = S.ENDED
             repo.add_activity(db, session.invoice_id, "VOICE_SESSION_ENDED", "Voice session ended.",
                               {"voice_session_id": session.id})
+    # Outbound PSTN calls reuse this session/event pipeline; mirror the event onto the call record.
+    from app.services import outbound_call_service  # local import: avoids a module cycle
+    outbound_call_service.sync_from_event(db, session, event)
 
 
 def process_event(db: Session, payload) -> str:

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import analyses, dashboard, health, invoices, tasks, voice
+from app.api.routes import analyses, dashboard, health, invoices, languages, outbound, tasks, voice
 from app.core.config import Settings, get_settings
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.exceptions import register_exception_handlers
@@ -49,8 +49,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(invoices.router)
     api.include_router(dashboard.router)
     api.include_router(tasks.router)
+    api.include_router(languages.router)
     api.include_router(voice.router)
     api.include_router(analyses.router)
+    api.include_router(outbound.router)
     app.include_router(api)
     return app
 

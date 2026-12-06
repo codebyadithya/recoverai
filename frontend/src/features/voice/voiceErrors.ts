@@ -99,6 +99,9 @@ export function describeApiVoiceError(err: ApiError): VoiceUiError {
   if (err.status === 404) {
     return { kind: "session", title: "Not found", message: err.code === "INVOICE_NOT_FOUND" ? "This invoice no longer exists." : "The voice session or its endpoint was not found. The voice backend may not be available yet.", retryable: false };
   }
+  if (err.code === "LANGUAGE_NOT_ENABLED" || err.code === "LANGUAGE_NOT_SUPPORTED") {
+    return { kind: "session", title: "That language isn't available", message: "The selected conversation language isn't enabled on the server right now. Choose another language and try again.", retryable: true };
+  }
   if (err.status !== null && err.status >= 400 && err.status < 500) {
     return { kind: "session", title: "Voice session not allowed", message: err.detail ?? err.userMessage, retryable: false };
   }

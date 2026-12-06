@@ -68,7 +68,26 @@ Set `FORGEX_MODEL_API_KEY` in `backend/.env` (optional: `FORGEX_MODEL_ID`, defau
 | Mocked in automated tests | the ForgeX model gateway and all Hey Koala traffic |
 | Not integrated | **Zespan** (no documentation/credentials available), authentication/RBAC (reviewer identity is unverified) |
 
-## Run tests
+## Outbound phone calls (B6)
+**Real calls to real people; disabled by default.** Separate from the browser voice session. Needs, in `backend/.env` only: `HEYKOALA_OUTBOUND_ENABLED=true`, `HEYKOALA_FROM_NUMBER`, `HEYKOALA_SIP_TRUNK_ID`, `HEYKOALA_OUTBOUND_ALLOWED_NUMBERS`, `HEYKOALA_OUTBOUND_DISPATCH_TOKEN` (plus the B3 Hey Koala settings). Dispatch: `POST /api/outbound/calls` with `X-RecoverAI-Call-Token` + `Idempotency-Key`; reads: `GET /api/outbound/calls[/{id}]`. No frontend button; the token must never reach the browser. See `docs/OUTBOUND_TELEPHONY.md` (includes the one-call live test procedure).
+
+| Status | What |
+|---|---|
+| Implemented and tested | dispatch guards, persistence-before-dispatch, outcome classification, no-retry/idempotency, one-live-call-per-number (DB-enforced), per-call callback, event mirroring, migration 6 |
+| Mocked in automated tests | all Hey Koala traffic: **no real call has been placed or verified** |
+| Unverified / not built | provider event payload names, answered detection, automatic phone transcript import |
+
+## Multilingual voice (B7)
+English and Kannada are selectable for browser sessions and outbound calls (Hindi is implemented but off until enabled). Sarvam STT/TTS run inside HeyKoala; no new credentials. `python scripts/diagnose_heykoala_languages.py` (read-only) shows what HeyKoala offers and whether the configured models/voices are valid. Settings: `HEYKOALA_ENABLED_LANGUAGES`, `HEYKOALA_TTS_SPEAKER_{EN_IN,KN_IN,HI_IN}`, `HEYKOALA_LIVE_VERIFIED_LANGUAGES`. See `docs/MULTILINGUAL_VOICE.md`.
+
+| Status | What |
+|---|---|
+| Implemented and tested | language profiles, selection/persistence for browser + outbound, language-aware callbacks, UTF-8 transcripts, multilingual analysis rules, readiness API, frontend selector |
+| Mocked in automated tests | all HeyKoala and model-gateway traffic |
+| Provider-capability-verified | Sarvam STT `saaras:v3/v4` and TTS `bulbul:v3/v4-flash` list en-IN, kn-IN, hi-IN (read-only diagnostic, 6 Dec 2026) |
+| **Live conversation-verified** | **none yet** (checklist in `docs/MULTILINGUAL_VOICE.md`) |
+
+## Run tests## Run tests
 ```powershell
 cd backend
 pytest -q

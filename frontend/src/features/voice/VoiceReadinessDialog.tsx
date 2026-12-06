@@ -1,14 +1,17 @@
-import { useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mic } from "lucide-react";
+import { Languages, Mic } from "lucide-react";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
-import { createVoiceSession } from "../../lib/api";
+import { useApiQuery } from "../../hooks/useApiQuery";
+import { createVoiceSession, getVoiceLanguages } from "../../lib/api";
 import { toApiError } from "../../lib/api-error";
 import { formatDate, formatPaise } from "../../lib/formatters";
 import type { Invoice } from "../../types/invoice";
 import { VoiceSessionController, voiceRegistry } from "./sessionController";
 import { describeApiVoiceError, micErrorFrom } from "./voiceErrors";
 import type { VoiceUiError } from "./voiceErrors";
+import { DEFAULT_LANGUAGE, selectableLanguages } from "./languages";
+import type { LanguageCode } from "../../types/language";
 
 /** Synthetic label only: no real user identity is sent. */
 export const DEMO_PARTICIPANT_NAME = "RecoverAI Demo Participant";
@@ -28,6 +31,16 @@ export function VoiceReadinessDialog({ invoice, onClose }: { invoice: Invoice; o
   const idempotencyKey = useRef(crypto.randomUUID());
   const [step, setStep] = useState<"idle" | "mic" | "creating">("idle");
   const [error, setError] = useState<VoiceUiError | null>(null);
+  const languageId = useId();
+  // Options come from the backend's capability report. While it loads, or if it can't be loaded, only English
+  // (the server default) is offered: nothing is shown as available unless the backend says so.
+  const languagesQ = useApiQuery((signal) => getVoiceLanguages({ signal }), []);
+  const options = useMemo(
+    () => selectableLanguages(languagesQ.state.status === "success" ? languagesQ.state.data : null),
+    [languagesQ.state],
+  );
+  const [chosen, setChosen] = useState<LanguageCode>(DEFAULT_LANGUAGE);
+  const language: LanguageCode = options.some((o) => o.code === chosen) ? chosen : (options[0]?.code ?? DEFAULT_LANGUAGE);
 
   const start = async () => {
     if (busy.current) return;
@@ -44,7 +57,10 @@ export function VoiceReadinessDialog({ invoice, onClose }: { invoice: Invoice; o
       }
       setStep("creating");
       try {
-        const { token, ...meta } = await createVoiceSession({ invoice_id: invoice.id, participant_name: DEMO_PARTICIPANT_NAME }, idempotencyKey.current);
+        const { token, ...meta } = await createVoiceSession(
+          { invoice_id: invoice.id, participant_name: DEMO_PARTICIPANT_NAME, ...(language !== DEFAULT_LANGUAGE ? { language_code: language } : {}) },
+          idempotencyKey.current,
+        );
         voiceRegistry.register(new VoiceSessionController({ ...meta, invoice_id: meta.invoice_id ?? invoice.id }, token));
         navigated = true;
         navigate(`/calls/${encodeURIComponent(meta.session_id)}`);
@@ -76,6 +92,23 @@ export function VoiceReadinessDialog({ invoice, onClose }: { invoice: Invoice; o
         <div className="flex justify-between gap-4"><dt className="text-muted">Outstanding</dt><dd className="font-medium tabular-nums">{balance === null || balance === undefined ? "—" : formatPaise(balance)}</dd></div>
         <div className="flex justify-between gap-4"><dt className="text-muted">Due date</dt><dd>{formatDate(invoice.due_date)}</dd></div>
       </dl>
+      <div className="mt-3">
+        <label htmlFor={languageId} className="flex items-center gap-2 text-sm font-medium"><Languages className="size-4 shrink-0 text-muted" aria-hidden="true" />Conversation language</label>
+        <select
+          id={languageId}
+          value={language}
+          disabled={step !== "idle"}
+          onChange={(e) => setChosen(e.target.value as LanguageCode)}
+          className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+        >
+          {options.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-muted">
+          {languagesQ.state.status === "error"
+            ? "Other languages couldn't be loaded, so English will be used."
+            : "The language is fixed for the whole session and its transcript is saved in that language."}
+        </p>
+      </div>
       <p className="mt-3 flex items-start gap-2 text-sm text-muted"><Mic className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Your browser will ask for microphone access when you continue. Only join if you're ready to speak.</p>
       {error && (
         <div role="alert" className="mt-3 rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm">

@@ -30,3 +30,6 @@ In `backend/.env` set `HEYKOALA_API_KEY`, `HEYKOALA_AGENT_CONFIG_SECRET`, `HEYKO
 8. If events are rejected with 422 `UNKNOWN_VOICE_EVENT`, the log line "Unrecognised voice event payload (keys=[...])" lists the real field names (values are never logged). Send those key names to the mentor and update the adapter in `app/services/voice_event_service.py` (constants `F_*`) plus its tests.
 9. `POST .../transcript` for each final SDK entry (frontend), then `GET /api/voice/sessions/{id}/transcript` — entries present in order.
 10. `git status` / `git grep` for the key, secrets and token — nothing found; `.env` untracked.
+
+## Reliability add-on (B8)
+After the basic checks above, run the reliability matrix in `docs/VOICE_RELIABILITY_TEST.md` (noise, competing voices, short replies, confirmation of important statements). Confirm the served configuration with the diagnostic and note the active `HEYKOALA_VAD_PROFILE` and noise provider in your results. Nothing about B8 is live-verified until this has been done with real people.

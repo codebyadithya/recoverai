@@ -206,7 +206,8 @@ def test_get_session(vclient, voice_session, voice_invoice):
     assert r.status_code == 200
     assert set(body) == {"session_id", "invoice_id", "provider", "room_name", "agent_name", "participant_identity",
                          "participant_name", "status", "started_at", "ended_at", "participant_joined_at",
-                         "participant_left_at", "created_at", "updated_at", "failure_code", "failure_message"}
+                         "participant_left_at", "created_at", "updated_at", "failure_code", "failure_message",
+                         "language_code"}  # B7: additive field
     assert body["invoice_id"] == voice_invoice.id and body["status"] == "READY"
     assert "token" not in body and FAKE_TOKEN not in r.text
     assert body["created_at"].endswith("Z") and body["started_at"] is None
