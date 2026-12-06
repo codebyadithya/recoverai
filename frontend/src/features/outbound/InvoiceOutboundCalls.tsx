@@ -5,8 +5,8 @@ import { OutboundStatusNotice } from "./OutboundStatusBadge";
 import { listOutboundCalls } from "./outboundCallsApi";
 
 /** Persisted outbound calls for one invoice, straight from the backend. Nothing is inferred beyond `state`. */
-export function InvoiceOutboundCalls({ invoiceId }: { invoiceId: string }) {
-  const { state, retry } = useApiQuery((signal) => listOutboundCalls(invoiceId, { signal }), [invoiceId]);
+export function InvoiceOutboundCalls({ invoiceId, refreshKey = 0 }: { invoiceId: string; refreshKey?: number }) {
+  const { state, retry } = useApiQuery((signal) => listOutboundCalls(invoiceId, { signal }), [invoiceId, refreshKey]);
 
   let view: OutboundHistoryState;
   if (state.status === "loading") view = { kind: "loading" };
@@ -22,8 +22,11 @@ export function InvoiceOutboundCalls({ invoiceId }: { invoiceId: string }) {
         status: c.state,
         language: c.language_code ?? "en-IN",
         failureCode: c.state === "FAILED" ? c.failure_code : null,
+        failureMessage: c.state === "FAILED" || c.state === "OUTCOME_UNKNOWN" ? c.failure_message : null,
+        dispatchedAt: c.dispatched_at,
+        completedAt: c.completed_at,
       })),
     };
   const unresolved = state.status === "success" && state.data.items.some((c) => c.state === "OUTCOME_UNKNOWN");
-  return <OutboundCallHistory state={view} banner={unresolved ? <OutboundStatusNotice status="OUTCOME_UNKNOWN" /> : undefined} />;
+  return <div id="outbound-calls"><OutboundCallHistory state={view} banner={unresolved ? <OutboundStatusNotice status="OUTCOME_UNKNOWN" /> : undefined} /></div>;
 }

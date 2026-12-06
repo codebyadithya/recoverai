@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     heykoala_call_url: str = "https://worker.heykoala.ai/call"
     heykoala_from_number: str | None = None  # caller ID, E.164
     heykoala_sip_trunk_id: str | None = None
+    # Browser operator credential (F7): lets a person place an allowlisted call from the UI WITHOUT the
+    # server-side dispatch token. It is typed into the UI per call and never stored by the frontend.
+    recoverai_operator_token: SecretStr | None = None
     heykoala_outbound_enabled: bool = False
     heykoala_outbound_allowed_numbers: Annotated[list[str], NoDecode] = []  # exact E.164 allowlist
     heykoala_outbound_dispatch_token: SecretStr | None = None  # server-side only; never to the browser
@@ -168,14 +171,14 @@ class Settings(BaseSettings):
             raise ValueError("ANALYSIS_CONFIDENCE_THRESHOLD must be between 0 and 1")
         return value
 
-    @field_validator("heykoala_api_key", "heykoala_agent_config_secret", "heykoala_events_secret", "forgex_model_api_key", "heykoala_outbound_dispatch_token", mode="before")
+    @field_validator("heykoala_api_key", "heykoala_agent_config_secret", "heykoala_events_secret", "forgex_model_api_key", "heykoala_outbound_dispatch_token", "recoverai_operator_token", mode="before")
     @classmethod
     def _blank_secret_is_none(cls, value):
         if isinstance(value, str) and not value.strip():
             return None
         return value
 
-    @field_validator("heykoala_agent_config_secret", "heykoala_events_secret", "heykoala_outbound_dispatch_token")
+    @field_validator("heykoala_agent_config_secret", "heykoala_events_secret", "heykoala_outbound_dispatch_token", "recoverai_operator_token")
     @classmethod
     def _callback_secret_strength(cls, value: SecretStr | None):
         # Used as a URL path segment: require URL-safe characters and enough entropy.

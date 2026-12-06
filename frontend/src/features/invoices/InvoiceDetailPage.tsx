@@ -77,6 +77,7 @@ export function InvoiceDetailPage() {
 function Loaded({ invoice: inv }: { invoice: Invoice }) {
   const guidance = paymentGuidance(inv);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [callsRefresh, setCallsRefresh] = useState(0);
   // UI pre-check only; the backend decides eligibility and may still refuse.
   const voiceBlocked =
     inv.payment_status === "CANCELLED" || inv.payment_status === "PAID" || (inv.balance_due_paise !== null && inv.balance_due_paise !== undefined && inv.balance_due_paise <= 0);
@@ -88,7 +89,7 @@ function Loaded({ invoice: inv }: { invoice: Invoice }) {
         {inv.is_demo && <Badge variant="info" title="Synthetic demonstration record">DEMO</Badge>}
         <StatusBadge kind="payment" status={inv.payment_status} />
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <CallCustomerAction invoice={inv} />
+          <CallCustomerAction invoice={inv} onCallPlaced={() => setCallsRefresh((n) => n + 1)} />
           <Button variant="outline" icon={<AudioLines className="size-4" aria-hidden="true" />} disabled={voiceBlocked} onClick={() => setVoiceOpen(true)} title={voiceBlocked ? "Voice sessions are available for invoices with an outstanding balance." : undefined}>
             Start AI Voice Session
           </Button>
@@ -130,7 +131,7 @@ function Loaded({ invoice: inv }: { invoice: Invoice }) {
         </Card>
       </div>
 
-      <InvoiceOutboundCalls invoiceId={inv.id} />
+      <InvoiceOutboundCalls invoiceId={inv.id} refreshKey={callsRefresh} />
 
       <InvoiceJourneyCard invoiceId={inv.id} voiceBlocked={voiceBlocked} onStartVoice={() => setVoiceOpen(true)} />
 

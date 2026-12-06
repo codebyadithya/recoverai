@@ -13,6 +13,9 @@ export interface OutboundCallRowView {
   status: string;
   language?: string | null;
   failureCode?: string | null;
+  failureMessage?: string | null;
+  dispatchedAt?: string | null;
+  completedAt?: string | null;
   detailHref?: string;
 }
 
@@ -41,7 +44,9 @@ export function OutboundCallHistory({ state, banner }: { state: OutboundHistoryS
               <time dateTime={r.createdAt} className="w-40 shrink-0 tabular-nums">{formatTimestamp(r.createdAt)}</time>
               <span className="tabular-nums text-muted"><span className="sr-only">Destination </span>{r.maskedDestination}</span>
               {r.language && <span className="text-muted"><span className="sr-only">Language </span>{r.language}</span>}
-              {r.failureCode && <span className="text-xs text-muted">{r.failureCode}</span>}
+              {r.dispatchedAt && <span className="text-xs text-muted">Dispatched <time dateTime={r.dispatchedAt} className="tabular-nums">{formatTimestamp(r.dispatchedAt)}</time></span>}
+              {r.completedAt && <span className="text-xs text-muted">Completed <time dateTime={r.completedAt} className="tabular-nums">{formatTimestamp(r.completedAt)}</time></span>}
+              {(r.failureMessage || r.failureCode) && <span className="text-xs text-muted">{r.failureMessage ?? r.failureCode}</span>}
               <span className="ml-auto flex items-center gap-3"><OutboundStatusBadge status={r.status} />{r.detailHref && <a href={r.detailHref} className="font-medium text-brand hover:underline">View details</a>}</span>
             </li>
           ))}

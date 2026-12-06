@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { AlertTriangle, Info, PhoneCall, PhoneOutgoing, ShieldAlert } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { StatusBadge } from "../../components/ui/StatusBadge";
@@ -27,6 +28,13 @@ interface Props {
   onConfirm?: () => void;
   submitting?: boolean;
   onClose: () => void;
+  /** F7: per-call operator credential. Presence makes it required. Held by the parent, never persisted. */
+  operatorToken?: { value: string; onChange: (v: string) => void };
+  language?: { value: string; options: { code: string; label: string }[]; onChange: (v: string) => void };
+  /** Outcome of the last attempt (error / unknown-outcome guidance). */
+  notice?: ReactNode;
+  /** True once an attempt created a record: the form is locked so a second call cannot be placed from here. */
+  locked?: boolean;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -38,10 +46,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function OutboundCallConfirmDialog({ invoice, readiness, onConfirm, submitting = false, onClose }: Props) {
+export function OutboundCallConfirmDialog({ invoice, readiness, onConfirm, submitting = false, onClose, operatorToken, language, notice, locked = false }: Props) {
   const titleId = useId();
   const descId = useId();
   const checkId = useId();
+  const tokenId = useId();
+  const langId = useId();
   const blockedId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -69,7 +79,8 @@ export function OutboundCallConfirmDialog({ invoice, readiness, onConfirm, submi
   const destOk = destination.state === "valid";
   const balance = invoice.balance_due_paise;
   const ready = readiness.state === "ready";
-  const canPlace = destOk && ready && confirmed && !!onConfirm && !submitting;
+  const canPlace = destOk && ready && confirmed && !!onConfirm && !submitting && !locked && (!operatorToken || operatorToken.value.trim().length > 0);
+  const synthetic = invoice.invoice_number.startsWith("CALLTEST-");
   const blockedReason = !destOk ? DESTINATION_PROBLEM[destination.state].message : readiness.state === "unavailable" ? readiness.reason : !onConfirm ? "Phone dispatch isn't connected yet." : null;
 
   return (
@@ -126,11 +137,31 @@ export function OutboundCallConfirmDialog({ invoice, readiness, onConfirm, submi
             </p>
           )}
 
+          {synthetic && <p role="note" className="mt-3 rounded-md border border-warning/25 bg-warning-soft px-3 py-2.5 text-sm"><span className="font-medium">Synthetic demo invoice.</span> This call is a pre-arranged product demonstration; no real payment is due or requested.</p>}
+
+          {language && (
+            <div className="mt-4 text-sm">
+              <label htmlFor={langId} className="font-medium">Call language</label>
+              <select id={langId} value={language.value} disabled={submitting || locked} onChange={(e) => language.onChange(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-card px-3 py-2">
+                {language.options.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
+              </select>
+            </div>
+          )}
+
+          {operatorToken && (
+            <div className="mt-4 text-sm">
+              <label htmlFor={tokenId} className="font-medium">Operator authentication</label>
+              <input id={tokenId} type="password" autoComplete="off" spellCheck={false} value={operatorToken.value} disabled={submitting || locked} onChange={(e) => operatorToken.onChange(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-card px-3 py-2" />
+              <p className="mt-1 text-xs text-muted">Used for this call only. It is not saved and is cleared as soon as you place the call.</p>
+            </div>
+          )}
+
           <div className="mt-4 flex items-start gap-3">
-            <input id={checkId} type="checkbox" checked={confirmed} disabled={!destOk || submitting} onChange={(e) => setConfirmed(e.target.checked)} aria-describedby={blockedReason ? blockedId : undefined} className="mt-0.5 size-5 shrink-0 cursor-pointer accent-brand disabled:cursor-not-allowed" />
+            <input id={checkId} type="checkbox" checked={confirmed} disabled={!destOk || submitting || locked} onChange={(e) => setConfirmed(e.target.checked)} aria-describedby={blockedReason ? blockedId : undefined} className="mt-0.5 size-5 shrink-0 cursor-pointer accent-brand disabled:cursor-not-allowed" />
             <label htmlFor={checkId} className="text-sm">I have verified the destination number and authorize RecoverAI to initiate this call.</label>
           </div>
           {blockedReason && !canPlace && !(destOk && readiness.state === "unavailable") && <p id={blockedId} className="mt-2 flex gap-2 text-xs text-muted"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span>{blockedReason}</span></p>}
+          {notice && <div className="mt-4">{notice}</div>}
         </div>
 
         <div className="flex flex-col-reverse gap-2 border-t border-line px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">

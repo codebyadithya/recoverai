@@ -11,6 +11,8 @@ import { assessDestination, maskPhone } from "../src/features/outbound/destinati
 import { apiError, json, makeInvoice, mockApi, renderAt } from "./helpers";
 
 const real = (over = {}) => makeInvoice({ is_demo: false, source: "MANUAL", contact_phone: "+91 98765 43210", contact_name: "Anita Desai", ...over });
+const READY_API = { outbound_enabled: true, provider_settings_complete: true, caller_id_configured: true, caller_id: "+918040001234", recording_disclosure_enabled: true, operator_token_configured: true, ready: true };
+const LANGS = { languages: [{ language_code: "en-IN", display_name: "English", native_name: "English", enabled: true, selectable: true, validation_status: "CONFIGURED", stt_model: "m", tts_model: "m" }] };
 const READY: OutboundReadiness = { state: "ready", callerId: "+91 80 4000 1234", recordingDisclosure: "enabled" };
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,13 +33,13 @@ describe("destination assessment", () => {
 });
 
 describe("Call Customer action", () => {
-  it("opens the confirmation dialog and makes no request", async () => {
-    const api = mockApi({});
+  it("opens the confirmation dialog and makes no state-changing request", async () => {
+    const api = mockApi({ "GET /api/outbound/readiness": () => json(READY_API), "GET /api/voice/languages": () => json(LANGS) });
     render(<CallCustomerAction invoice={real()} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Call Customer" }));
     expect(screen.getByRole("dialog", { name: "Confirm outbound call" })).toBeInTheDocument();
-    expect(api.fetchMock).not.toHaveBeenCalled();
+    expect(api.calls.some((c) => c.method !== "GET")).toBe(false);
   });
   it.each(["PAID", "CANCELLED"] as const)("is disabled for %s invoices", (payment_status) => {
     render(<CallCustomerAction invoice={real({ payment_status })} />);
@@ -230,7 +232,7 @@ describe("invoice detail integration", () => {
     renderAt("/invoices/inv-1");
     expect(await screen.findByText("Provider accepted")).toBeInTheDocument();
     expect(screen.getByText("+91******3210")).toBeInTheDocument();
-    expect(screen.getByText(/05 Dec 2026, 02:00 pm/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/05 Dec 2026, 02:00 pm/i).length).toBeGreaterThanOrEqual(1); // created + dispatched
     expect(screen.getByText("kn-IN")).toBeInTheDocument();
     expect(screen.queryByText(/answered|connected successfully/i)).toBeNull();
     expect(api.last("GET /api/outbound/calls")!.url.searchParams.get("invoice_id")).toBe("inv-1");

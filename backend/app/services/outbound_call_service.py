@@ -67,6 +67,32 @@ def require_dispatch_token(supplied: str | None, settings: Settings) -> None:
         raise AppError(401, "CALL_TOKEN_INVALID", "The call authorization token is not valid")
 
 
+def require_operator_token(supplied: str | None, settings: Settings) -> None:
+    """Browser-operator authentication (F7). Separate from the server-side dispatch token."""
+    if settings.recoverai_operator_token is None:
+        raise AppError(503, "OPERATOR_AUTH_NOT_CONFIGURED", "Operator calling is not configured on this server")
+    if supplied is None or not supplied.strip():
+        raise AppError(401, "OPERATOR_TOKEN_REQUIRED", "Operator authentication is required to place a call")
+    if not token_matches(supplied.strip(), settings.recoverai_operator_token):
+        raise AppError(401, "OPERATOR_TOKEN_INVALID", "The operator token is not valid")
+
+
+def readiness(settings: Settings) -> dict:
+    """Safe facts for the call-confirmation screen. Never secrets, tokens or the allowlist."""
+    missing = missing_outbound_settings(settings)
+    operator = settings.recoverai_operator_token is not None
+    complete = not missing
+    return {
+        "outbound_enabled": settings.heykoala_outbound_enabled,
+        "provider_settings_complete": complete,
+        "caller_id_configured": settings.heykoala_from_number is not None,
+        "caller_id": settings.heykoala_from_number,
+        "recording_disclosure_enabled": settings.heykoala_outbound_recording_disclosure,
+        "operator_token_configured": operator,
+        "ready": settings.heykoala_outbound_enabled and complete and operator,
+    }
+
+
 # ----------------------------------------------------------------------------- views
 def to_view(call: OutboundCall) -> OutboundCallView:
     return OutboundCallView(

@@ -57,7 +57,7 @@ def test_outbound_callback_returns_a_phone_specific_configuration(oclient, odb, 
     assert cfg["tools"] == [] and cfg["stt_config"]["provider"] == "sarvam"
     assert cfg["call_event_webhook"]["webhook_url"] == f"{PUBLIC_URL}/api/voice/events/{EVENTS_SECRET}"
     prompt = cfg["system_prompt"]
-    assert "telephone call" in prompt and "NOT an outbound phone call" not in prompt  # not the browser prompt
+    assert "outbound call about one invoice record" in prompt and "NOT an outbound phone call" not in prompt
     assert "INV-9001" in prompt and "ABC Foods Pvt. Ltd." in prompt and "Rs. 1,00,000.00" in prompt
     assert "Sahyadri Test Supplies" in prompt and "not the right person" in prompt
     assert "AI assistant" in cfg["first_message"] and "calling on behalf of Sahyadri Test Supplies" in cfg["first_message"]
@@ -66,6 +66,26 @@ def test_outbound_callback_returns_a_phone_specific_configuration(oclient, odb, 
                    accepted["outbound_call_id"], OUT_DEST, "{{"):
         assert secret not in prompt, secret
     assert call_row(odb, accepted).callback_received_at is not None
+
+
+def test_calltest_outbound_callback_discloses_synthetic_demo(oclient, odb, accepted, voice_invoice):
+    invoice = odb.get(Invoice, voice_invoice.id)
+    invoice.invoice_number = "CALLTEST-001"
+    odb.commit()
+
+    cfg = callback(oclient, accepted).json()
+
+    for value in (
+        "not applicable for this synthetic demonstration",
+        "synthetic demonstration; no payment is due",
+    ):
+        assert value in cfg["system_prompt"]
+    assert cfg["first_message"] == (
+        "Hello, this is RecoverAI's automated AI assistant. "
+        "This is a pre-arranged product demonstration using synthetic invoice data. "
+        "No real payment is due or requested. "
+        "May I continue with a brief demonstration?"
+    )
 
 
 def test_prompt_never_overrides_financial_rules(oclient, accepted):
@@ -239,3 +259,21 @@ def test_phone_conversation_feeds_the_existing_pipeline_and_creates_nothing_by_i
     ok = review(oclient, a.json()["analysis_id"], comment="Verified with finance; locate the GRN.")
     assert ok.status_code == 201 and ok.json()["task"]["voice_session_id"] == sid
     assert len(odb.scalars(select(ResolutionTask)).all()) == 1
+
+
+def test_calltest_outbound_callback_uses_isolated_demo_prompt(oclient, odb, accepted, voice_invoice):
+    invoice = odb.get(Invoice, voice_invoice.id)
+    invoice.invoice_number = "CALLTEST-PROMPT-ISOLATION"
+    odb.commit()
+
+    cfg = callback(oclient, accepted).json()
+    prompt = cfg["system_prompt"]
+    lowered = prompt.lower()
+
+    assert "CONVERSATION CONTROL" in prompt
+    assert "permission to continue" in lowered
+    assert "hangup tool policy" in lowered
+    assert "synthetic data" in lowered
+    assert "accounts payable" not in lowered
+    assert "standard collection mode" not in lowered
+    assert "payment has been delayed" not in lowered

@@ -23,6 +23,7 @@ from app.services import invoice_service, language_profiles
 logger = logging.getLogger("recoverai.voice")
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "heykoala_agent.md"
+SYNTHETIC_OUTBOUND_PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "heykoala_outbound_demo_agent.md"
 CALL_EVENTS = ["room_started", "room_finished", "participant_joined", "participant_left"]
 VAD_CONFIG = REFERENCE_VAD.model_dump()  # pre-B8 reference values; the live value comes from settings
 REJECT = {"allow": False}
@@ -87,14 +88,41 @@ def build_agent_config(settings: Settings, invoice, today, *, prompt_path: Path 
     browser and outbound callbacks pass the session's/call's persisted language profile and their channel."""
     profile = profile or language_profiles.build_profile(settings, language_profiles.DEFAULT_LANGUAGE)
     values = build_values(settings, invoice, today, profile)
+
+    # CALLTEST invoices are demonstrations, never genuine receivables.
+    synthetic_demo = (
+        channel == "outbound"
+        and invoice.invoice_number.startswith("CALLTEST-")
+    )
+
+    if synthetic_demo:
+        values.update({
+            "amount": "not applicable for this synthetic demonstration",
+            "balance_due": "not applicable for this synthetic demonstration",
+            "due_date": "not applicable for this synthetic demonstration",
+            "timing": "synthetic demonstration; no payment is due",
+        })
+
     base = settings.public_base_url
     if first_message is None:
-        if channel == "outbound":
+        if synthetic_demo:
+            first_message = (
+                "Hello, this is RecoverAI's automated AI assistant. "
+                "This is a pre-arranged product demonstration using synthetic invoice data. "
+                "No real payment is due or requested. "
+                "May I continue with a brief demonstration?"
+            )
+        elif channel == "outbound":
             first_message = profile.first_message_outbound or settings.heykoala_outbound_first_message
         else:
             first_message = profile.first_message_browser or settings.heykoala_first_message
+    active_prompt_path = (
+        SYNTHETIC_OUTBOUND_PROMPT_PATH
+        if synthetic_demo
+        else (prompt_path or PROMPT_PATH)
+    )
     return {
-        "system_prompt": render((prompt_path or PROMPT_PATH).read_text(encoding="utf-8"), values),
+        "system_prompt": render(active_prompt_path.read_text(encoding="utf-8"), values),
         "model_type": settings.heykoala_model_type,
         "first_message": render(first_message, values),
         "uninterruptible_greeting": False,

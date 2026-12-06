@@ -4,7 +4,8 @@ import type { OutboundCallStatus } from "./outboundStatus";
 /**
  * GET /api/outbound/calls and /{id} (B6/B7, docs/API_CONTRACT.md on integration/full-stack).
  * Read-only: the destination is always masked by the server. Only documented fields are modelled.
- * Dispatch (POST) is deliberately absent: it needs a server-side token the browser must never hold.
+ * Browser dispatch goes through POST /api/outbound/operator/calls with a per-call OPERATOR token typed by the
+ * operator (never the server-side dispatch token, which the browser must never hold).
  */
 export interface OutboundCall {
   outbound_call_id: string;
@@ -28,3 +29,27 @@ export interface OutboundCall {
 }
 
 export type OutboundCallList = PaginatedResponse<OutboundCall>;
+
+/** GET /api/outbound/readiness: safe facts only (no secrets, no allowlist). */
+export interface OutboundReadinessInfo {
+  outbound_enabled: boolean;
+  provider_settings_complete: boolean;
+  caller_id_configured: boolean;
+  caller_id: string | null;
+  recording_disclosure_enabled: boolean;
+  operator_token_configured: boolean;
+  ready: boolean;
+}
+
+/** POST /api/outbound/operator/calls: the persisted call plus whether this was a replay of the same key. */
+export interface OutboundDispatchResult extends OutboundCall {
+  room_name?: string | null;
+  reused: boolean;
+}
+
+export interface OperatorCallPayload {
+  invoice_id: string;
+  destination_number: string;
+  confirm: true;
+  language_code: string;
+}

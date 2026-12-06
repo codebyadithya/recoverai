@@ -25,6 +25,20 @@ def require_call_token(request: Request,
     svc.require_dispatch_token(supplied, request.app.state.settings)
 
 
+def require_operator_token(request: Request,
+                           supplied: str | None = Header(None, alias="X-RecoverAI-Operator-Token")) -> None:
+    """Browser operator auth. Runs before body validation; the token is never logged or echoed."""
+    svc.require_operator_token(supplied, request.app.state.settings)
+
+
+def _dispatch(payload: OutboundCallRequest, request: Request, response: Response, idempotency_key, db, now):
+    response.headers["Cache-Control"] = "no-store"
+    result = svc.dispatch_call(db, request.app.state.settings, payload, idempotency_key, now,
+                               getattr(request.app.state, "heykoala_transport", None))
+    response.status_code = 200 if result.reused else 201
+    return result
+
+
 @router.post("/calls", response_model=OutboundCallResponse, dependencies=[Depends(require_call_token)])
 def dispatch_outbound_call(
     payload: OutboundCallRequest, request: Request, response: Response,
@@ -32,11 +46,24 @@ def dispatch_outbound_call(
     db: Session = Depends(get_db), now: datetime = Depends(utc_now),
 ) -> OutboundCallResponse:
     """Place ONE real phone call to an allowlisted number. The record is persisted before dispatch."""
-    response.headers["Cache-Control"] = "no-store"
-    result = svc.dispatch_call(db, request.app.state.settings, payload, idempotency_key, now,
-                               getattr(request.app.state, "heykoala_transport", None))
-    response.status_code = 200 if result.reused else 201
-    return result
+    return _dispatch(payload, request, response, idempotency_key, db, now)
+
+
+@router.post("/operator/calls", response_model=OutboundCallResponse, dependencies=[Depends(require_operator_token)])
+def operator_dispatch_outbound_call(
+    payload: OutboundCallRequest, request: Request, response: Response,
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db), now: datetime = Depends(utc_now),
+) -> OutboundCallResponse:
+    """Browser-operator dispatch. After operator authentication this is exactly the same guarded workflow
+    (enabled switch, config, allowlist, invoice eligibility, idempotency, persist-before-dispatch)."""
+    return _dispatch(payload, request, response, idempotency_key, db, now)
+
+
+@router.get("/readiness")
+def outbound_readiness(request: Request) -> dict:
+    """Safe configuration summary for the UI. No secrets, no allowlist contents."""
+    return svc.readiness(request.app.state.settings)
 
 
 @router.get("/calls", response_model=OutboundCallListResponse)
