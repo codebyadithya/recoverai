@@ -37,7 +37,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "Confirm", 
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-md rounded-lg border border-line bg-card p-6 shadow-pop">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-md rounded-[var(--radius-card)] border border-line bg-card p-6 shadow-pop">
         <h2 id={titleId}>{title}</h2>
         <p className="mt-2 text-sm text-muted">{message}</p>
         {children}

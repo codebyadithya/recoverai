@@ -11,12 +11,18 @@ import { AnalysisPage } from "../features/analysis/AnalysisPage";
 import { TasksPage } from "../features/tasks/TasksPage";
 import { ActivityPage } from "../features/activity/ActivityPage";
 import { NotFoundPage } from "../features/NotFoundPage";
+import { ReceivablesPage } from "../features/receivables/ReceivablesPage";
+import { IntegrationsPage } from "../features/integrations/IntegrationsPage";
+import { OverdueMonitoringPage } from "../features/monitoring/OverdueMonitoringPage";
+import { MsmeSamadhaanPage } from "../features/msme/MsmeSamadhaanPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
 
 export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
     children: [
       { path: "/", element: <DashboardPage /> },
+      { path: "/receivables", element: <ReceivablesPage /> },
       { path: "/invoices", element: <InvoicesPage /> },
       { path: "/invoices/:invoiceId", element: <InvoiceDetailPage /> },
       { path: "/calls", element: <CallsPage /> },
@@ -25,6 +31,10 @@ export const routes: RouteObject[] = [
       { path: "/analysis/:analysisId", element: <AnalysisDetailPage /> },
       { path: "/tasks", element: <TasksPage /> },
       { path: "/activity", element: <ActivityPage /> },
+      { path: "/integrations", element: <IntegrationsPage /> },
+      { path: "/monitoring", element: <OverdueMonitoringPage /> },
+      { path: "/msme", element: <MsmeSamadhaanPage /> },
+      { path: "/settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

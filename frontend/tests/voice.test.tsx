@@ -328,12 +328,12 @@ describe("browser SDK lifecycle", () => {
     await join();
     await emit("status", "listening");
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    await userEvent.click(within(nav).getByRole("link", { name: "Resolution Tasks" }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Tasks" }));
     const dialog = await screen.findByRole("dialog", { name: "Voice session in progress" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Stay" }));
     expect(call().end).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { level: 1, name: "Voice Operations" })).toBeInTheDocument();
-    await userEvent.click(within(nav).getByRole("link", { name: "Resolution Tasks" }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Tasks" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "End session and leave" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Resolution Tasks" })).toBeInTheDocument();
     expect(call().end).toHaveBeenCalled();

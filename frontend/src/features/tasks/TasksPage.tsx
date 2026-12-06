@@ -50,7 +50,7 @@ export function TasksPage() {
   return (
     <PageContainer>
       <PageHeader title="Resolution Tasks" description="Trackable tasks created from invoice blockers, with human approval where required." />
-      <p className="flex items-start gap-2 rounded-lg border border-line bg-card px-4 py-3 text-sm text-muted shadow-card">
+      <p className="flex items-start gap-2 rounded-[var(--radius-card)] border border-line bg-card px-4 py-3 text-sm text-muted shadow-card">
         <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
         Tasks are shown read-only. The backend does not provide a way to change a task's status yet, so nothing can be marked in progress or completed from here.
       </p>

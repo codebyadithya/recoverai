@@ -14,7 +14,7 @@ const STEPS = [
 export function CallsPage() {
   return (
     <PageContainer>
-      <PageHeader title="Voice Operations" description="AI voice workspace for invoice conversations. Sessions run in your browser and are started from an invoice." />
+      <PageHeader title="Voice & Calls" description="AI voice workspace for invoice conversations. Browser sessions and outbound phone calls are both started from an invoice." />
       <Card title="How browser voice sessions work" description="Sessions are not phone calls to the customer.">
         <ol className="grid gap-4 md:grid-cols-3">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
